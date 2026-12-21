@@ -52,12 +52,27 @@ h1{font-size:clamp(28px,5vw,46px);margin:24px 0 16px}
 #heading,#chLine h2{color:var(--yellow)}
 nav{margin:20px 0}
 small,p{color:var(--muted);display:block;margin:6px 0;font-size:14px}
-#query{width:100%;padding:16px;margin:15px 0;background:var(--panel)}
+#count{margin:14px 0 6px}
+#searchHeader{position:sticky;top:0;z-index:1;padding:8px 0}
+#searchHeader::before{
+  content:"";
+  position:absolute;
+  inset:0 -8px;
+  z-index:-1;
+  border-radius:10px;
+  background:var(--page);
+}
+#searchHeader.stuck::before{
+  border-radius:0;
+  box-shadow:0 0 0 100vmax var(--page);
+  clip-path:inset(0 -100vmax);
+}
+#query{display:block;width:100%;padding:16px;background:var(--panel)}
 .row{padding:14px 0;border-bottom:1px solid var(--divider)}
 .info{flex:1;min-width:130px;overflow-wrap:anywhere}
 .info b{font-weight:550}
 .file-actions{display:flex;gap:6px;flex-wrap:wrap}
-footer{position:fixed;bottom:0;width:100%;background:var(--panel);border-top:1px solid var(--divider)}
+footer{position:fixed;bottom:0;z-index:2;width:100%;background:var(--panel);border-top:1px solid var(--divider)}
 footer>div{padding:12px 18px}
 :is(#player,#chipDock) button.player-icon,#powerButton,.file-icon{
   display:inline-flex;align-items:center;justify-content:center;
@@ -102,7 +117,8 @@ input[type=range]{padding:0;flex:1;width:90px}
 .track-fields b,.track-fields span,.track-fields small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .track-fields small{margin:4px 0 0;font-size:12px}
 .track input,.headings input{width:18px;height:18px;margin:0;cursor:pointer}
-.headings{position:sticky;top:0;background:var(--page);z-index:1;padding:8px 0}
+.headings{padding:8px 0}
+#trackHeadings{padding-bottom:0}
 .headings button{text-align:left;color:var(--accent);background:var(--panel);padding:9px}
 .headings button:hover{background:var(--highlight)}
 .collection{width:100%;text-align:left;display:block;margin:10px 0;padding:16px;overflow-wrap:anywhere}
@@ -219,7 +235,12 @@ input[type=range]{padding:0;flex:1;width:90px}
 <div class="bar"><button type="button" id="mixCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
 <small id="mixMessage" role="status"></small></form></dialog>
 </section>
-<input type=search id="query" placeholder="Search titles, artists and folders…" autocomplete=off><small id="count"></small><div id="rows"></div><button id="more">Show more</button></section></main>
+<small id="count"></small>
+<div id="searchHeader">
+<input type=search id="query" placeholder="Search titles, artists and folders…" autocomplete=off>
+<div id="trackHeadings" class="headings" hidden></div>
+</div>
+<div id="rows"></div><button id="more">Show more</button></section></main>
 <footer id="chipDock" hidden><div>
 <div class="bar" id="chTop">
 <canvas id="chScope" width="156" height="48" aria-label="Browser audio spectrum"></canvas>
@@ -466,7 +487,7 @@ const sortFields=['name','artist','album']
 const audioTab=()=>tab==='Music'||tab==='Audiobooks'
 const books=()=>tab==='Audiobooks'
 const selections={Music:chosen,Audiobooks:new Set()}
-let displayed=[],loadingAudio=false,trackWindow,trackFrame=0
+let displayed=[],loadingAudio=false,trackWindow,viewportFrame=0
 let playingTrack=null,pendingTrack=null
 // Switch between the audio list and playlists, resetting the view's transient search.
 function musicView(view,id=''){
@@ -532,6 +553,7 @@ function musicRender(resetScroll=false){
  if(loadingAudio)return
  const unit=books()?'files':'songs'
  const rows=$('rows'),words=$('query').value.toLowerCase().trim().split(/\s+/)
+ const head=$('trackHeadings')
  const match=s=>words.every(w=>s.toLowerCase().includes(w))
  trackWindow=null
  rows.replaceChildren()
@@ -559,7 +581,8 @@ function musicRender(resetScroll=false){
  const tracks=displayed.filter(k=>match(k+' '+songs[k].join(' ')))
  $('count').textContent=tracks.length.toLocaleString()+' '+unit+' · Click a heading to sort. Shift-click to combine columns.'
  $('more').hidden=true
- const head=add(rows,'div','');head.className='headings'
+ head.replaceChildren()
+ head.hidden=false
  const check=add(head,'input','');check.type='checkbox';check.title='Select all matching '+unit;check.setAttribute('aria-label',check.title)
  check.onchange=()=>{for(let k of tracks)check.checked?chosen.add(k):chosen.delete(k);updateTrackSelection()}
  const columns=add(head,'div','');columns.className='track-fields'
@@ -574,7 +597,10 @@ function musicRender(resetScroll=false){
  })
  showTrackList(rows,tracks,(key,index)=>trackRow(key,tracks,index))
  trackWindow.check=check
- if(resetScroll&&head.getBoundingClientRect().top<=0)rows.scrollIntoView()
+ if(resetScroll){
+   const header=$('searchHeader').getBoundingClientRect()
+   if(header.top<=0)window.scrollBy(0,rows.getBoundingClientRect().top-header.bottom)
+ }
  updateTrackSelection()
  paintTracks()
 }
@@ -633,7 +659,7 @@ function showTrackList(parent,tracks,renderRow){
  const list=add(parent,'div','');list.className='track-window'
  const height=parseFloat(getComputedStyle(list).getPropertyValue('--track-height'))
  list.style.height=tracks.length*height+'px'
- list.addEventListener('focusout',scheduleTracks)
+ list.addEventListener('focusout',scheduleViewport)
  trackWindow={list,tracks,height,renderRow,mounted:new Map()}
 }
 // Render the viewport and nearby rows, keeping a focused row mounted during scrolling.
@@ -659,13 +685,20 @@ function paintTracks(){
    before=row
  }
 }
-// Coalesce scroll and resize events into one row update per animation frame.
-function scheduleTracks(){
- if(!trackWindow||trackFrame)return
- trackFrame=requestAnimationFrame(()=>{trackFrame=0;paintTracks()})
+// Update the sticky background and visible tracks once per animation frame.
+function scheduleViewport(){
+ if(viewportFrame)return
+ viewportFrame=requestAnimationFrame(()=>{
+   viewportFrame=0
+   const header=$('searchHeader')
+   const {top,height}=header.getBoundingClientRect()
+   header.classList.toggle('stuck',top===0&&height>0)
+   paintTracks()
+ })
 }
-window.addEventListener('scroll',scheduleTracks,{passive:true})
-window.addEventListener('resize',scheduleTracks)
+window.addEventListener('scroll',scheduleViewport,{passive:true})
+window.addEventListener('resize',scheduleViewport)
+new ResizeObserver(scheduleViewport).observe(document.querySelector('main'))
 
 const folderNames={ROMs:'ROMs',BatoceraMusic:'Chiptunes',BIOS:'BIOS',Music:'Kodi Music',Audiobooks:'Kodi Audiobooks',Movies:'Kodi Movies'}
 let fileClipboard=null,pastePending=false
@@ -713,6 +746,8 @@ let chipFiles=false
 async function load(refresh=false){
  const seq=++version,t=$('tools'),files=tab===fileManagerTab
  trackWindow=null
+ $('trackHeadings').hidden=true
+ $('trackHeadings').replaceChildren()
  const chipView=files&&root==='BatoceraMusic'&&!chipFiles
  Chiptunes.visible(chipView)
  t.replaceChildren();$('tabs').replaceChildren()

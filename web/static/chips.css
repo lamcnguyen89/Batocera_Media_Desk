@@ -1,5 +1,5 @@
 /* Chiptune-specific styling layered over the shared track list and player controls. */
-body.chipping :is(#query,#rows,#count,#more,#player){display:none}
+body.chipping :is(#count,#searchHeader,#rows,#more,#player){display:none}
 body.chipping main{padding-bottom:235px}
 #chips{margin-top:18px}
 #chips button,#chipDock button{padding:9px 12px}
@@ -14,6 +14,7 @@ body.chipping main{padding-bottom:235px}
 #chTools{margin-bottom:13px}
 #chMeta{justify-content:space-between;min-height:42px;color:var(--muted);font-size:14px}
 #chMeta button{font-size:13px}
+.chLegend{position:sticky;top:0;background:var(--page);z-index:1}
 .chLegend,.chSong{grid-template-columns:24px minmax(0,1fr) 36px 36px}
 #chips .chLegend button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chSong.playing{background:var(--highlight);box-shadow:inset 2px 0 var(--accent)}
@@ -28,7 +29,7 @@ body.chipping main{padding-bottom:235px}
 #chCards button:hover small{color:var(--on-accent)}
 #chLine{margin-bottom:12px}
 #chLine h2{margin:0 8px 0 0;font-size:19px;overflow-wrap:anywhere}
-#chipDock{z-index:2;box-shadow:0 -10px 35px #0003;padding-bottom:env(safe-area-inset-bottom)}
+#chipDock{box-shadow:0 -10px 35px #0003;padding-bottom:env(safe-area-inset-bottom)}
 #chipDock>div{padding:13px 20px}
 #chPlaying{flex:1;min-width:0}
 #chPlaying b,#chPlaying small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
