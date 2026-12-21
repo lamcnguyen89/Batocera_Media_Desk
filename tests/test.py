@@ -29,6 +29,7 @@ with tempfile.TemporaryDirectory() as tmp:
  assert c.post('/login',json={'password':'test'}).status_code==403
  assert c.post('/login',headers=headers,json={'password':'wrong'}).status_code==401
  assert c.post('/login',headers=headers,json={'password':'test'}).json=={}
+ assert c.get_cookie(app.app.config['SESSION_COOKIE_NAME']).secure is False
  assert c.get('/status').json['login_required'] is True
  assert c.post('/logout',headers=headers,json={}).status_code==200
  assert c.get('/status').status_code==401

@@ -101,6 +101,15 @@ input[type=range]{padding:0;flex:1;width:90px}
 </style><link rel="stylesheet" href="/static/chips.css">
 <!-- Shared control icons inherit the active player's button color. -->
 <svg class="player-symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-play" viewBox="0 0 24 24">
+    <path d="M8 5v14l11-7z"/>
+  </symbol>
+  <symbol id="icon-pause" viewBox="0 0 24 24">
+    <path d="M9 5v14m6-14v14"/>
+  </symbol>
+  <symbol id="icon-stop" viewBox="0 0 24 24">
+    <rect x="6" y="6" width="12" height="12"/>
+  </symbol>
   <symbol id="icon-shuffle" viewBox="0 0 24 24">
     <path d="m18 3 3 3-3 3m0 6 3 3-3 3M3 6h2c2 0 3 1 4 2.5m6 7c1 1.5 2 2.5 4 2.5h2M3 18h2c3 0 4.5-3 7-6s4-6 7-6h2"/>
   </symbol>
@@ -150,9 +159,9 @@ input[type=range]{padding:0;flex:1;width:90px}
 <div class="bar" id="chControls">
 <div class="bar" id="chTransport" role="group" aria-label="Chiptune playback">
 <button id="chPrev" class="player-icon" aria-label="Previous track" title="Previous track" disabled>⏮︎</button>
-<button id="chPlay" class="player-icon primary" aria-label="Play" title="Play">▶︎</button>
-<button id="chPause" class="player-icon" aria-label="Pause" title="Pause" disabled>⏸︎</button>
-<button id="chStop" class="player-icon" aria-label="Stop" title="Stop" disabled>⏹︎</button>
+<button id="chPlay" class="player-icon primary" aria-label="Play" title="Play"><svg aria-hidden="true" focusable="false"><use href="#icon-play"/></svg></button>
+<button id="chPause" class="player-icon" aria-label="Pause" title="Pause" disabled><svg aria-hidden="true" focusable="false"><use href="#icon-pause"/></svg></button>
+<button id="chStop" class="player-icon" aria-label="Stop" title="Stop" disabled><svg aria-hidden="true" focusable="false"><use href="#icon-stop"/></svg></button>
 <button id="chNext" class="player-icon" aria-label="Next track" title="Next track" disabled>⏭︎</button>
 </div>
 <button id="chShuffle" class="player-icon" aria-label="Shuffle" title="Shuffle" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#icon-shuffle"/></svg></button>
@@ -649,10 +658,12 @@ async function pollKodi(){
  if(dragging)return
  if(s.id!=null){$('elapsed').textContent=clock(s.time);$('total').textContent=clock(s.totaltime);$('seek').value=s.percentage}
  let b=$('buttons');b.replaceChildren()
- if(s.id!=null)for(const [op,symbol,label] of [
-   ['previous','⏮︎','Previous track'],['PlayPause',s.speed?'⏸︎':'▶︎',s.speed?'Pause':'Resume'],
-   ['Stop','⏹︎','Stop'],['next','⏭︎','Next track']
- ])playerButton(b,symbol,label,()=>control(op))
+ if(s.id!=null){
+   playerButton(b,'⏮︎','Previous track',()=>control('previous'))
+   playerIconButton(b,s.speed?'pause':'play',s.speed?'Pause':'Resume',()=>control('PlayPause'))
+   playerIconButton(b,'stop','Stop',()=>control('Stop'))
+   playerButton(b,'⏭︎','Next track',()=>control('next'))
+ }
  if(!s.offline){
    const shuffle=playerIconButton(b,'shuffle','Shuffle',()=>toggleShuffle(!s.audio_shuffle))
    shuffle.classList.toggle('active',Boolean(s.audio_shuffle))

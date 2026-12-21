@@ -1,4 +1,4 @@
-"""HTTPS application for the Media Desk browser, file manager and Kodi player."""
+"""HTTP application for the Media Desk browser, file manager and Kodi player."""
 import json,os,sys,secrets,shutil,tempfile,threading,time,ipaddress
 from contextlib import nullcontext,suppress
 from dataclasses import dataclass
@@ -12,7 +12,7 @@ from werkzeug.security import generate_password_hash,check_password_hash
 from media_engine import CONFIG_DIR,catalog,settings
 from media_engine.kodi import playlist_batches,rpc,profile
 app=Flask(__name__,template_folder='.')
-app.config.update(SECRET_KEY=secrets.token_bytes(32),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_SAMESITE='Strict',PERMANENT_SESSION_LIFETIME=86400)
+app.config.update(SECRET_KEY=secrets.token_bytes(32),SESSION_COOKIE_SECURE=False,SESSION_COOKIE_SAMESITE='Strict',PERMANENT_SESSION_LIFETIME=86400)
 roots=dict(
     Music=settings.path('MEDIA_DESK_MUSIC_DIR','/userdata/kodi/music/Music'),
     Audiobooks=settings.path('MEDIA_DESK_AUDIOBOOKS_DIR','/userdata/kodi/music/AudioBooks'),
@@ -468,14 +468,9 @@ from media_engine import chip
 refresh_chips=chip.register(app,path,rpc,startup=__name__=='__main__')
 if __name__=='__main__':
     from cheroot.wsgi import Server
-    from cheroot.ssl.builtin import BuiltinSSLAdapter
     bind_host=settings.get('MEDIA_DESK_BIND_HOST','0.0.0.0')
     bind_port=int(settings.get('MEDIA_DESK_PORT','8743'))
     if not 1 <= bind_port <= 65535:raise ValueError('MEDIA_DESK_PORT must be between 1 and 65535')
     server=Server((bind_host,bind_port),app,numthreads=6)
-    server.ssl_adapter=BuiltinSSLAdapter(
-        str(settings.path('MEDIA_DESK_TLS_CERT','cert.pem')),
-        str(settings.path('MEDIA_DESK_TLS_KEY','key.pem')),
-    )
     if public_url:print(f'{project_title} URL {public_url}',flush=True)
     server.start()

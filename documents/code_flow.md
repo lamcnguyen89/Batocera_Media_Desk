@@ -1,12 +1,12 @@
 # Media Desk code flow
 
-Media Desk runs on the Batocera device. A browser connects to the Flask app over HTTPS. Media Desk reads Batocera’s media folders and sends playback commands to Kodi through its separate JSON-RPC web server.
+Media Desk runs on the Batocera device. A browser connects to the Flask app over HTTP. Media Desk reads Batocera’s media folders and sends playback commands to Kodi through its separate JSON-RPC web server.
 
 ```mermaid
 flowchart LR
     Service["Batocera services"] --> Launcher["services/MediaDesk"]
     Launcher --> App["web/app.py · Flask and Cheroot"]
-    Browser["Browser · index.html and chips.js"] <-->|"HTTPS"| App
+    Browser["Browser · index.html and chips.js"] <-->|"HTTP"| App
     App --> Files["Batocera media folders"]
     App --> Catalog["SQLite catalogs and local settings"]
     App <-->|"JSON-RPC"| Kodi["Kodi"]
@@ -20,8 +20,8 @@ flowchart LR
 ## Startup and configuration
 
 1. [scripts/install_media_desk.sh](../scripts/install_media_desk.sh) installs [services/MediaDesk](../services/MediaDesk) as `/userdata/system/services/MediaDesk`. Batocera invokes that launcher to start, stop or check the service. The launcher currently points at `/userdata/system/media-desk-repo`, records the server PID in `/var/run/MediaDesk.pid` and appends stdout and stderr to `logs/server.log`.
-2. [web/app.py](../web/app.py) sets the project working directory, makes the bundled `vendor/` dependencies available and registers the Flask routes. When executed as the entry point, it starts Cheroot with the configured listener and TLS certificate.
-3. [media_engine/settings.py](../media_engine/settings.py) reads the project’s `.env`. Process environment variables take precedence over the file, followed by defaults in code. [.env.example](../.env.example) lists the available settings. The public URL advertises the browser address, and the bind host and port set the HTTPS listener.
+2. [web/app.py](../web/app.py) sets the project working directory, makes the bundled `vendor/` dependencies available and registers the Flask routes. When executed as the entry point, it starts Cheroot on the configured HTTP listener.
+3. [media_engine/settings.py](../media_engine/settings.py) reads the project’s `.env`. Process environment variables take precedence over the file, followed by defaults in code. [.env.example](../.env.example) lists the available settings. The public URL advertises the browser address, and the bind host and port configure where Cheroot listens.
 4. The request guard checks the client address against the configured LAN ranges and requires the app’s `X-Desk` header for POST requests. A configured password also requires a browser session for protected routes. The sign-in page and its public assets are available before login.
 
 ## Browser navigation and catalogs

@@ -36,7 +36,9 @@ Set `Project_Title="Media Desk"` in `.env` to customize the browser tab title an
 
 Set `MEDIA_DESK_PASSWORD` in your local `.env` to require sign-in. For example, `MEDIA_DESK_PASSWORD='your chosen password'`. Leave it blank to open Media Desk directly from an allowed network.
 
-Open [https://batocera.local:8743](https://batocera.local:8743) on a client that resolves Batocera's local hostname. Set `MEDIA_DESK_PUBLIC_URL` to the HTTPS address your users will open. It appears in the startup log and the home page's canonical link. For a custom hostname, add a local DNS record and use a TLS certificate that includes that hostname and is trusted by your clients. `MEDIA_DESK_BIND_HOST` and `MEDIA_DESK_PORT` configure the server listener separately.
+Open [http://batocera.local:8743](http://batocera.local:8743) on a client that resolves Batocera's local hostname. Set `MEDIA_DESK_PUBLIC_URL` to the HTTP address your users will open. It appears in the startup log and the home page's canonical link. For a custom hostname, add a local DNS record. `MEDIA_DESK_BIND_HOST` and `MEDIA_DESK_PORT` configure the server listener separately.
+
+When upgrading from HTTPS, change `MEDIA_DESK_PUBLIC_URL` to start with `http://`, remove `MEDIA_DESK_TLS_CERT` and `MEDIA_DESK_TLS_KEY` from `.env`, and restart Media Desk. HTTP carries sign-in and session traffic without encryption, so restrict access to a trusted network.
 
 Music, Audiobooks and Movies are indexed on first use and load from `db/media-library.db` on later visits and restarts. File and playlist changes made in Media Desk invalidate the affected catalog. Use **Refresh** in a library to pick up changes made outside the app. Chiptunes uses `db/chiptunes.db` and continues to refresh in the background.
 

@@ -47,17 +47,17 @@ def path(key, default):
 
 
 def public_url():
-    """Validate and normalize the optional HTTPS address advertised to browsers."""
+    """Validate and normalize the optional HTTP address advertised to browsers."""
     url = get('MEDIA_DESK_PUBLIC_URL', '')
     if not url:
         return ''
     try:
         parsed = urlsplit(url)
-        if (url.isascii() and parsed.scheme == 'https' and parsed.hostname and parsed.username is None
+        if (url.isascii() and parsed.scheme == 'http' and parsed.hostname and parsed.username is None
                 and (parsed.port is None or parsed.port > 0) and parsed.path in ('', '/')
                 and '?' not in url and '#' not in url
                 and not any(char.isspace() or char in '<>,"\\' for char in url)):
             return url.rstrip('/') + '/'
     except ValueError:
         pass
-    raise ValueError('MEDIA_DESK_PUBLIC_URL must be an HTTPS origin, such as https://batocera.local:8743')
+    raise ValueError('MEDIA_DESK_PUBLIC_URL must be an HTTP origin, such as http://batocera.local:8743')
