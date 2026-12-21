@@ -221,3 +221,29 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# The offline Batocera ARM64 runtime includes native libraries.
+!/decoders/ad/usr/lib/
+!/decoders/**/*.so
+!/vendor/**/*.so
+
+# Local credentials, generated data, logs and working copies
+*.pem
+*.key
+*.p12
+*.hash
+.ssh/
+setup
+*.db
+*.db-*
+*.sqlite*
+/chip-cache/
+/tags.json
+/book-tags.json
+/before-*
+/pip.json
+/pip.zip
+*.wav
+*.mp3
+*.m3u
+*.m3u8

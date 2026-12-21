@@ -1,0 +1,16 @@
+#!/bin/bash
+cd /userdata/system/media-desk || exit 1
+umask 077
+running() {
+    test -s /var/run/MediaDesk.pid && grep -aq '/userdata/system/media-desk/app.py' "/proc/$(cat /var/run/MediaDesk.pid)/cmdline" 2>/dev/null
+}
+case "$1" in
+start)
+    running && exit 0
+    setsid /usr/bin/python3 /userdata/system/media-desk/app.py </dev/null >>server.log 2>&1 &
+    echo $! >/var/run/MediaDesk.pid ;;
+stop)
+    if running; then kill "$(cat /var/run/MediaDesk.pid)"; fi ;;
+status)
+    if running; then echo running; else echo stopped; fi ;;
+esac
