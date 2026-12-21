@@ -6,7 +6,8 @@ Flask WebUI for handling Batocera functions through a web browser
 - `web/app.py` starts Flask. The Batocera service runs this file from the installed project.
 - `web/index.html` and `web/static/` contain the interface served at `/` and `/static/`.
 - `media_engine/` contains `chip.py`, `songs.py`, `kodi.py`, the native decoders and their source archives.
-- `config/` stores local settings such as the saved library sort order.
+- `config/` stores local settings, audio tag caches, and the rendered chiptune cache.
+- `logs/server.log` receives Media Desk service output.
 - `file_manager/` is reserved for future work.
 - `tests/` contains the standalone test scripts.
 - `services/MediaDesk` is the Batocera launcher.
@@ -25,6 +26,8 @@ Open [https://batocera.local:8743](https://batocera.local:8743) on a client that
 Music, Audiobooks and Movies are indexed on first use and load from `db/media-library.db` on later visits and restarts. File and playlist changes made in Media Desk invalidate the affected catalog. Use **Refresh** in a library to pick up changes made outside the app. Chiptunes uses `db/chiptunes.db` and continues to refresh in the background.
 
 Sorting the Music or Audiobooks library saves its column order and direction to `config/song-sorting.json`. Each library has its own preference, shared by browsers using the same Media Desk installation.
+
+The main player's Shuffle button stays on until you toggle it off. Media Desk saves the setting in `config/audio-shuffle.json`.
 
 Run the tests from the project root on Batocera, each in its own Python process. They use the device's media libraries and expect Kodi to be running.
 

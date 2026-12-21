@@ -2,6 +2,23 @@ import base64,json,urllib.request,xml.etree.ElementTree as ET
 from . import settings
 profile=settings.path('KODI_PROFILE_DIR','/userdata/system/.kodi/userdata')
 rpc_url=settings.get('KODI_RPC_URL','http://127.0.0.1:8080/jsonrpc')
+
+def playlist_batches(items):
+    # Leave room for the JSON-RPC envelope in a 32 KiB Kodi request.
+    budget=30*1024
+    batch=[]
+    size=0
+    for item in items:
+        item_size=len(json.dumps(item))+2
+        if batch and size+item_size>budget:
+            yield batch
+            batch=[]
+            size=0
+        batch.append(item)
+        size+=item_size
+    if batch:
+        yield batch
+
 def rpc(method,**params):
     s={i.get('id'):i.text for i in ET.parse(profile/'guisettings.xml').iter('setting')}
     token=base64.b64encode((s['services.webserverusername']+':'+s['services.webserverpassword']).encode()).decode()

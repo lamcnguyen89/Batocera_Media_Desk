@@ -5,7 +5,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from web import app
 
 import tempfile,os
-from unittest.mock import Mock,call
+import json
+from unittest.mock import Mock,call,patch
 c=app.app.test_client()
 app.env_password_hash=app.generate_password_hash('test')
 assert c.get('/status').status_code==401
@@ -18,6 +19,8 @@ headers={'X-Desk':'1'}
 with tempfile.TemporaryDirectory() as tmp:
  os.chdir(tmp)
  app.catalog.DB=Path(tmp)/'db'/'media-library.db'
+ app.shuffle_file=Path(tmp)/'config'/'audio-shuffle.json'
+ app.audio_shuffle=False
  assert c.post('/login',json={'password':'test'}).status_code==403
  assert c.post('/login',headers=headers,json={'password':'wrong'}).status_code==401
  assert c.post('/login',headers=headers,json={'password':'test'}).json=={}
@@ -66,6 +69,58 @@ with tempfile.TemporaryDirectory() as tmp:
     app.rpc.reset_mock()
     assert c.post('/control',headers=headers,json=dict(data,position=0)).status_code==404
     app.rpc.assert_not_called()
+ app.rpc.reset_mock()
+ tracks=['test/new.mp3','test/last.mp3']*700
+ with patch.object(app.threading,'Thread') as worker:
+    assert c.post('/control',headers=headers,json=dict(op='play-list',root='Music',tracks=tracks,position=777)).status_code==200
+ queue=worker.call_args.kwargs['args'][0]
+ assert worker.return_value.start.called
+ queued=[entry.kwargs['item'] for entry in app.rpc.call_args_list if entry.args==('Playlist.Add',)]
+ assert [item['file'] for batch in queued for item in batch]==[str(root/track) for track in tracks[769:786]]
+ assert app.rpc.call_args==call('Player.Open',item=dict(playlistid=0,position=8),options=dict(shuffled=False,repeat='off'))
+ def kodi(method,**params):
+    if method=='Playlist.GetItems':
+       return {'limits':{'total':queue.loaded-queue.offset},'items':[queue.items[queue.offset]]}
+    if method=='Player.GetProperties':
+       return {'playlistid':0,'position':0}
+    if method=='Playlist.Add':
+       queued.append(params['item'])
+ app.rpc.side_effect=kodi
+ with patch.object(app.time,'sleep'):
+    app.fill_audio_queue(queue)
+ assert len(queued)>1
+ assert [item['file'] for batch in queued for item in batch]==[str(root/track) for track in tracks[769:]]
+ assert all(len(json.dumps(dict(method='Playlist.Add',params=dict(playlistid=0,item=batch),jsonrpc='2.0',id=1)).encode())<32768
+            for batch in queued)
+ with patch.object(app.threading,'Thread'):
+    assert c.post('/control',headers=headers,json=dict(op='previous',id=0)).status_code==200
+ assert app.audio_queue.offset==760
+ app.rpc.reset_mock()
+ app.fill_audio_queue(queue)
+ app.rpc.assert_not_called()
+ app.rpc.side_effect=lambda method,**params: [] if method=='Player.GetActivePlayers' else None
+ assert c.post('/control',headers=headers,json=dict(op='shuffle',enabled=True)).json=={'playing':False}
+ assert json.loads(app.shuffle_file.read_text()) is True
+ app.rpc.reset_mock()
+ with patch.object(app.threading,'Thread'):
+    data=dict(op='play-list',root='Music',tracks=['test/new.mp3','test/last.mp3'],position=1)
+    assert c.post('/control',headers=headers,json=data).status_code==200
+ assert app.rpc.call_args_list==[
+    call('Playlist.Clear',playlistid=0),
+    call('Playlist.Add',playlistid=0,item=[dict(file=str(root/'test/last.mp3'))]),
+    call('Player.Open',item=dict(playlistid=0,position=0),options=dict(shuffled=True,repeat='all')),
+ ]
+ assert app.audio_queue.items[1]['file']==str(root/'test/new.mp3')
+ app.rpc.reset_mock()
+ app.rpc.side_effect=[
+    [{'type':'audio','playerid':0}],{'item':{'file':str(root/'test/last.mp3')}},'OK','OK',
+ ]
+ assert c.post('/control',headers=headers,json=dict(op='shuffle',enabled=False)).json=={'playing':True}
+ assert app.rpc.call_args_list[-2:]==[
+    call('Player.SetShuffle',playerid=0,shuffle=False),call('Player.SetRepeat',playerid=0,repeat='off'),
+ ]
+ assert json.loads(app.shuffle_file.read_text()) is False
+ app.rpc.side_effect=None
  post('delete','test')
  assert not (root/'test').exists()
  post('restore',id=post('trash')[0][0])

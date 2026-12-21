@@ -14,6 +14,7 @@
   --accent:#d1a8ff;
   --accent-hover:#e5ccff;
   --on-accent:#251439;
+  --yellow:#ecff00;
 }
 *{box-sizing:border-box}
 body{background:var(--page);color:var(--text);font:16px system-ui;margin:0;accent-color:var(--accent);isolation:isolate}
@@ -39,6 +40,7 @@ button.active:hover{background:var(--accent-hover)}
 :is(button,input,a,select):focus-visible{outline:2px solid var(--accent-hover);outline-offset:2px}
 input::placeholder{color:var(--muted);opacity:1}
 h1{font-size:clamp(28px,5vw,46px);margin:24px 0 16px}
+#heading,#chLine h2{color:var(--yellow)}
 nav{margin:20px 0}
 small,p{color:var(--muted);display:block;margin:6px 0;font-size:14px}
 #query{width:100%;padding:16px;margin:15px 0;background:var(--panel)}
@@ -47,6 +49,17 @@ small,p{color:var(--muted);display:block;margin:6px 0;font-size:14px}
 .info b{font-weight:550}
 footer{position:fixed;bottom:0;width:100%;background:var(--panel);border-top:1px solid var(--divider)}
 footer>div{padding:12px 18px}
+:is(#player,#chipDock) button.player-icon{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:42px;min-height:42px;padding:6px 8px;line-height:1;font-size:18px;font-variant-emoji:text;
+  color:var(--yellow);
+}
+:is(#player,#chipDock) button.player-icon:is(.active,.primary):not(:disabled){background:var(--highlight);border-color:var(--yellow)}
+:is(#player,#chipDock) button.player-icon:hover:not(:disabled){background:var(--divider);border-color:var(--yellow)}
+#chipDock button.player-icon:disabled{color:var(--yellow)}
+.player-symbols{position:absolute;width:0;height:0;overflow:hidden}
+.player-icon svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#chQueueCount{font-size:12px;margin-inline-start:5px}
 #title{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--accent)}
 input[type=range]{padding:0;flex:1;width:90px}
 #login{max-width:400px;margin:12vh auto}
@@ -65,6 +78,7 @@ input[type=range]{padding:0;flex:1;width:90px}
 .track-play:hover{background:transparent;color:var(--text)}
 .track-play:focus-visible{outline-offset:-2px}
 .track-fields span,.track-fields small{color:var(--muted)}
+.track.playing .track-fields :is(b,span,small){color:var(--yellow)}
 .track-fields b,.track-fields span,.track-fields small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .track-fields small{margin:4px 0 0;font-size:12px}
 .track input,.headings input{width:18px;height:18px;margin:0;cursor:pointer}
@@ -77,6 +91,17 @@ input[type=range]{padding:0;flex:1;width:90px}
 #createList:hover{background:var(--accent-hover)}
 @media(max-width:760px){.track,.headings{grid-template-columns:20px minmax(0,1fr);gap:7px;font-size:13px}.track-fields{gap:7px}.headings button{padding:7px;font-size:13px}#createList{margin-left:0}}
 </style><link rel="stylesheet" href="/static/chips.css">
+<svg class="player-symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-shuffle" viewBox="0 0 24 24">
+    <path d="m18 3 3 3-3 3m0 6 3 3-3 3M3 6h2c2 0 3 1 4 2.5m6 7c1 1.5 2 2.5 4 2.5h2M3 18h2c3 0 4.5-3 7-6s4-6 7-6h2"/>
+  </symbol>
+  <symbol id="icon-volume" viewBox="0 0 24 24">
+    <path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+  </symbol>
+  <symbol id="icon-muted" viewBox="0 0 24 24">
+    <path d="M11 5 6 9H3v6h3l5 4zm5 4 5 6m0-6-5 6"/>
+  </symbol>
+</svg>
 <main><header><strong><img src="/static/favicon.ico" width="32" height="32" alt="">MEDIA DESK</strong><button id="exit" hidden>Sign out</button></header>
 <form id="login" hidden><h1>Welcome back</h1><p>Enter your password.</p><input type=password required id="pass" autocomplete=current-password placeholder="Password"><button class=active>Continue</button></form>
 <section hidden id="desk"><nav id="tabs"></nav><h1 id="heading"></h1><div id="tools" class=bar></div><section id="chips" hidden>
@@ -107,15 +132,15 @@ input[type=range]{padding:0;flex:1;width:90px}
 <div class="bar" id="chTime"><span id="chPassed">0:00</span><input type="range" id="chSeek" min="0" max="100" step=".1" value="0" aria-label="Track position"><span id="chLength">0:00</span></div>
 <div class="bar" id="chControls">
 <div class="bar" id="chTransport" role="group" aria-label="Chiptune playback">
-<button id="chPrev" aria-label="Previous track" disabled>Previous</button>
-<button id="chPlay" class="primary">Play</button>
-<button id="chPause" disabled>Pause</button>
-<button id="chStop" disabled>Stop</button>
-<button id="chNext" aria-label="Next track" disabled>Next</button>
+<button id="chPrev" class="player-icon" aria-label="Previous track" title="Previous track" disabled>⏮︎</button>
+<button id="chPlay" class="player-icon primary" aria-label="Play" title="Play">▶︎</button>
+<button id="chPause" class="player-icon" aria-label="Pause" title="Pause" disabled>⏸︎</button>
+<button id="chStop" class="player-icon" aria-label="Stop" title="Stop" disabled>⏹︎</button>
+<button id="chNext" class="player-icon" aria-label="Next track" title="Next track" disabled>⏭︎</button>
 </div>
-<button id="chShuffle">Shuffle</button>
-<button id="chRepeat">Repeat off</button>
-<button id="chQueue">Queue</button>
+<button id="chShuffle" class="player-icon" aria-label="Shuffle" title="Shuffle" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#icon-shuffle"/></svg></button>
+<button id="chRepeat" class="player-icon" aria-label="Repeat off" title="Repeat off" aria-pressed="false">🔁︎</button>
+<button id="chQueue" class="player-icon" aria-label="Queue" title="Queue">☰<span id="chQueueCount">0</span></button>
 <label>Volume<input type="range" id="chVolume" value="80" aria-label="Player volume"></label>
 </div></div></footer>
 <footer hidden id="player"><div><div id="title">Connecting to Kodi…</div>
@@ -135,6 +160,28 @@ async function api(url,body,options={}){
 }
 function add(parent,tag,text,fn){let el=document.createElement(tag);el.textContent=text;if(fn)el.onclick=fn;parent.append(el);return el}
 function button(parent,text,fn){return add(parent,'button',text,fn)}
+function labelPlayerControl(control,label){
+ control.title=label
+ control.setAttribute('aria-label',label)
+}
+function playerButton(parent,symbol,label,fn){
+ const control=button(parent,symbol,fn)
+ control.className='player-icon'
+ labelPlayerControl(control,label)
+ return control
+}
+function playerIconButton(parent,icon,label,fn){
+ const control=playerButton(parent,'',label,fn)
+ const namespace='http://www.w3.org/2000/svg'
+ const svg=document.createElementNS(namespace,'svg')
+ svg.setAttribute('aria-hidden','true')
+ svg.setAttribute('focusable','false')
+ const use=document.createElementNS(namespace,'use')
+ use.setAttribute('href','#icon-'+icon)
+ svg.append(use)
+ control.append(svg)
+ return control
+}
 $('login').onsubmit=async e=>{e.preventDefault();await api('login',{password:$('pass').value});location.reload()}
 $('exit').onclick=async()=>{await api('logout',{});location.reload()}
 const join=(a,b)=>a?a+'/'+b:b
@@ -147,6 +194,7 @@ const audioTab=()=>tab==='Music'||tab==='Audiobooks'
 const books=()=>tab==='Audiobooks'
 const selections={Music:chosen,Audiobooks:new Set()}
 let displayed=[],loadingAudio=false,trackWindow,trackFrame=0
+let playingTrack=null,pendingTrack=null
 function musicView(view,id=''){
  mode=view;source=id;sorts=[];$('query').value='';window.scrollTo(0,0);load()
 }
@@ -268,7 +316,18 @@ function trackRow(key,tracks,position){
  box.onchange=()=>{if(box.checked)chosen.add(key);else chosen.delete(key);updateTrackSelection()}
  const play=add(row,'button','');play.type='button';play.className='track-fields track-play'
  play.setAttribute('aria-label','Play '+metadata[0])
- row.onclick=e=>{if(e.target!==box)control('play-list',{root:section,tracks,position})}
+ row.dataset.root=section
+ row.dataset.path=key
+ row.classList.toggle('playing',isPlayingRow(row))
+ row.onclick=async e=>{
+   if(e.target===box)return
+   const previous=playingTrack,request=Symbol()
+   pendingTrack=request
+   highlightTrack({root:section,path:key})
+   try{await control('play-list',{root:section,tracks,position})}
+   catch(error){if(request===pendingTrack)highlightTrack(previous);throw error}
+   finally{if(request===pendingTrack)pendingTrack=null}
+ }
  const fallbacks=books()?['','Unknown author','Unknown book']:['','Unknown artist','Unknown album']
  metadata.forEach((value,i)=>{
    const text=value||fallbacks[i],cell=add(play,i?'span':'b',text)
@@ -276,6 +335,15 @@ function trackRow(key,tracks,position){
  })
  if(books())add(play.firstChild,'small',key)
  return row
+}
+function isPlayingRow(row){
+ return playingTrack?.root===row.dataset.root&&playingTrack?.path===row.dataset.path
+}
+function highlightTrack(track){
+ playingTrack=track
+ for(const row of trackWindow?.mounted.values()??[]){
+   if(row.dataset.root)row.classList.toggle('playing',isPlayingRow(row))
+ }
 }
 function showTrackList(parent,tracks,renderRow){
  const list=add(parent,'div','');list.className='track-window'
@@ -383,6 +451,18 @@ function render(){
 }
 $('more').onclick=()=>{limit+=60;render()}
 $('query').oninput=()=>{if(audioTab())musicRender(true);else{limit=60;render()}}
+let shufflePending=false
+async function toggleShuffle(enabled){
+ if(shufflePending)return
+ const root=tab,tracks=audioTab()?trackWindow?.tracks:null
+ shufflePending=true
+ try{
+   const state=await api('control',{op:'shuffle',enabled})
+   if(enabled&&state&&!state.playing&&tracks?.length){
+     await control('play-list',{root,tracks,position:Math.floor(Math.random()*tracks.length)})
+   }else await pollKodi()
+ }finally{shufflePending=false}
+}
 async function control(op,extra={}){
  if(op==='Stop'&&Chiptunes.stopKodi())return
  await api('control',{op,id:playerId,...extra})
@@ -395,6 +475,7 @@ async function pollKodi(){
  const chipCycle=Chiptunes.playbackCycle(),seq=++kodiPoll
  let s=await api('status');if(!s||seq<latestKodiPoll)return
  latestKodiPoll=seq
+ if(!pendingTrack&&!s.offline)highlightTrack(s.audio_track??null)
  $('exit').hidden=!s.login_required
  Chiptunes.status(s,chipCycle)
  playerId=s.id
@@ -403,8 +484,17 @@ async function pollKodi(){
  if(dragging)return
  if(s.id!=null){$('elapsed').textContent=clock(s.time);$('total').textContent=clock(s.totaltime);$('seek').value=s.percentage}
  let b=$('buttons');b.replaceChildren()
- if(s.id!=null)for(let [op,label] of [['previous','Prev'],['PlayPause',s.speed?'Pause':'Resume'],['Stop','Stop'],['next','Next']])button(b,label,()=>control(op))
- if(!s.offline){button(b,s.muted?'Unmute':'Mute',()=>control('mute'));let v=add(b,'input','');v.type='range';v.value=s.volume;v.setAttribute('aria-label','Volume');v.onchange=()=>control('volume',{value:v.value})}
+ if(s.id!=null)for(const [op,symbol,label] of [
+   ['previous','⏮︎','Previous track'],['PlayPause',s.speed?'⏸︎':'▶︎',s.speed?'Pause':'Resume'],
+   ['Stop','⏹︎','Stop'],['next','⏭︎','Next track']
+ ])playerButton(b,symbol,label,()=>control(op))
+ if(!s.offline){
+   const shuffle=playerIconButton(b,'shuffle','Shuffle',()=>toggleShuffle(!s.audio_shuffle))
+   shuffle.classList.toggle('active',Boolean(s.audio_shuffle))
+   shuffle.setAttribute('aria-pressed',Boolean(s.audio_shuffle))
+   playerIconButton(b,s.muted?'muted':'volume',s.muted?'Unmute':'Mute',()=>control('mute'))
+   let v=add(b,'input','');v.type='range';v.value=s.volume;v.setAttribute('aria-label','Volume');v.onchange=()=>control('volume',{value:v.value})
+ }
  return true
 }
 $('player').onpointerdown=()=>dragging=true;window.onpointerup=window.onpointercancel=()=>dragging=false

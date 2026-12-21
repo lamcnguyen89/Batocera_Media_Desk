@@ -237,10 +237,12 @@ setup
 *.db
 *.db-*
 *.sqlite*
-/chip-cache/
-/tags.json
-/book-tags.json
+/logs/
+/config/chip-cache/
+/config/tags.json
+/config/book-tags.json
 /config/song-sorting.json
+/config/audio-shuffle.json
 /before-*
 /pip.json
 /pip.zip

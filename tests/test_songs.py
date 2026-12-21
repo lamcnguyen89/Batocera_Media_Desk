@@ -9,7 +9,8 @@ from contextlib import chdir
 from flask import Flask
 with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
  app.catalog.DB=Path(tmp)/'db'/'media-library.db'
- app.songs.SORT_FILE=Path(tmp)/'config'/'song-sorting.json'
+ app.songs.CONFIG_DIR=Path(tmp)/'config'
+ app.songs.SORT_FILE=app.songs.CONFIG_DIR/'song-sorting.json'
  for key in ('Music','Audiobooks'):
     app.roots[key]=Path(tmp)/key
     app.roots[key].mkdir()
@@ -23,6 +24,7 @@ with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
  c=a.test_client()
  r=c.get('/songs').json
  assert r['lists']==[{'title':'Existing','source':'Kodi/Existing.m3u8','tracks':['Track.mp3']}]
+ assert (app.songs.CONFIG_DIR/'tags.json').is_file()
  assert r['sort']==[['name','asc']]
  order=[['artist','desc'],['name','asc']]
  assert c.post('/songs/sort',json={'sort':order}).status_code==200

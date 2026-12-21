@@ -2,11 +2,11 @@
 from contextlib import contextmanager
 from pathlib import Path
 import os,threading,tempfile,subprocess,json,sqlite3,time,wave,shutil,hashlib,stat,logging
-from . import DB_DIR
+from . import CONFIG_DIR,DB_DIR
 
 BASE=Path(__file__).resolve().parent
 DB=DB_DIR/'chiptunes.db'
-CACHE=BASE.parent/'chip-cache'
+CACHE=CONFIG_DIR/'chip-cache'
 KODI_STAGE=Path('/userdata/kodi/music/.media-desk')
 staging=threading.Lock()
 MODULES=set('xm mod it s3m mtm mptm mo3 669 okt med umx'.split())
@@ -29,7 +29,7 @@ def db():
     finally:con.close()
 
 def init():
-    CACHE.mkdir(exist_ok=True)
+    CACHE.mkdir(mode=0o700,parents=True,exist_ok=True)
     DB.parent.mkdir(mode=0o700,exist_ok=True)
     with db() as c:
         c.executescript('''

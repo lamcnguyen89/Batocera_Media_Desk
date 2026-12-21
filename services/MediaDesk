@@ -15,7 +15,8 @@ case "$1" in
 start)
     running && exit 0
     cd "$project_dir" || exit 1
-    setsid /usr/bin/python3 "$app" </dev/null >>server.log 2>&1 &
+    mkdir -p logs || exit 1
+    setsid /usr/bin/python3 "$app" </dev/null >>logs/server.log 2>&1 &
     echo $! > "$pid_file" ;;
 stop)
     if running; then kill "$pid"; fi ;;

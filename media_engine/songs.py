@@ -2,9 +2,9 @@ import json,os,tempfile,threading
 from pathlib import Path
 import mutagen
 from flask import request,abort
-from . import catalog
+from . import CONFIG_DIR,catalog
 
-SORT_FILE=Path(__file__).resolve().parents[1]/'config'/'song-sorting.json'
+SORT_FILE=CONFIG_DIR/'song-sorting.json'
 SORT_FIELDS=('name','artist','album')
 DEFAULT_SORT={'Music':[['name','asc']],'Audiobooks':[]}
 sort_lock=threading.Lock()
@@ -36,7 +36,7 @@ def tags(p):
         return [p.stem,'','']
 
 def scan(root,folder,audio,key='Music'):
-    cache=Path('tags.json' if key=='Music' else 'book-tags.json')
+    cache=CONFIG_DIR/('tags.json' if key=='Music' else 'book-tags.json')
     with catalog.lock:
         try: old=json.loads(cache.read_text())
         except (OSError,ValueError):old={}
@@ -59,6 +59,7 @@ def scan(root,folder,audio,key='Music'):
                     stamp=[st.st_mtime_ns,st.st_size]
                     songs[rel]=old[rel] if old.get(rel,[None])[0]==stamp else [stamp,tags(p)]
         if songs!=old:
+            cache.parent.mkdir(mode=0o700,exist_ok=True)
             tmp=cache.with_suffix('.tmp')
             tmp.write_text(json.dumps(songs))
             tmp.replace(cache)

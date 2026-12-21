@@ -9,6 +9,7 @@ from contextlib import chdir
 from flask import Flask
 with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
  app.catalog.DB=Path(tmp)/'db'/'media-library.db'
+ app.songs.CONFIG_DIR=Path(tmp)/'config'
  keys=['Book/Chapter 03.mp3','Book/Chapter 01.mp3','Book/Chapter 02.mp3']
  for key in ('Music','Audiobooks'):
     app.roots[key]=Path(tmp)/key
@@ -30,6 +31,7 @@ with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
  assert c.post('/playlists',json=dict(data,root='Music',title='Other')).status_code==400
  assert c.post('/playlists',json=dict(data,root='ROMs')).status_code==400
  assert c.get(url).json['lists'][0]['tracks']==keys
+ assert (app.songs.CONFIG_DIR/'book-tags.json').is_file()
  assert not any(l['title']=='Chapters' for l in c.get('/songs').json['lists'])
  print('Books passed')
 from ctypes import *

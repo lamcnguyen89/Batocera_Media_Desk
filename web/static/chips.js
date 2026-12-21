@@ -346,16 +346,21 @@ function paintTime(){
 function updateDock(){
  el('chName').textContent=now?.title||'Choose a track'
  el('chDetail').textContent=(busy?'Preparing audio… · ':'')+(now?[now.band,now.fmt.toUpperCase(),(cursor+1)+' / '+order.length].join(' · '):remote()?'Kodi output':'Browser output')
- el('chPlay').textContent=now&&!busy&&!playing?'Resume':'Play'
+ labelPlayerControl(el('chPlay'),now&&!busy&&!playing?'Resume':'Play')
  el('chPlay').disabled=busy||playing
  el('chPause').disabled=!playing
  el('chStop').disabled=!now
  el('chPrev').disabled=busy||cursor<0||!order.length
  el('chNext').disabled=busy||!order.length||(cursor+1>=order.length&&repeat!==1)
  el('chShuffle').classList.toggle('active',shuffled)
- el('chRepeat').textContent=['Repeat off','Repeat all','Repeat one'][repeat]
- el('chRepeat').classList.toggle('active',!!repeat)
- el('chQueue').textContent='Queue '+order.length
+ el('chShuffle').setAttribute('aria-pressed',shuffled)
+ const repeatControl=el('chRepeat')
+ repeatControl.textContent=repeat===2?'🔂︎':'🔁︎'
+ labelPlayerControl(repeatControl,['Repeat off','Repeat all','Repeat one'][repeat])
+ repeatControl.classList.toggle('active',!!repeat)
+ repeatControl.setAttribute('aria-pressed',repeat!==0)
+ el('chQueueCount').textContent=order.length
+ labelPlayerControl(el('chQueue'),'Queue ('+order.length+' tracks)')
  el('chSeek').disabled=!now||busy
  el('chipBack').hidden=active||!now
  paintTime()

@@ -1,13 +1,14 @@
-import os,sys,secrets,shutil,threading,time,ipaddress
+import json,os,sys,secrets,shutil,tempfile,threading,time,ipaddress
 from contextlib import nullcontext
+from dataclasses import dataclass
 from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 os.chdir(PROJECT_ROOT)
 sys.path[:0] = [str(PROJECT_ROOT / 'vendor'), str(PROJECT_ROOT)]
 from flask import Flask,request,session,abort,send_file,jsonify
 from werkzeug.security import generate_password_hash,check_password_hash
-from media_engine import catalog,settings
-from media_engine.kodi import rpc,profile
+from media_engine import CONFIG_DIR,catalog,settings
+from media_engine.kodi import playlist_batches,rpc,profile
 app=Flask(__name__)
 app.config.update(SECRET_KEY=secrets.token_bytes(32),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_SAMESITE='Strict',PERMANENT_SESSION_LIFETIME=86400)
 roots=dict(
@@ -23,6 +24,12 @@ allowed_networks=tuple(ipaddress.ip_network(network.strip()) for network in
                        settings.get('MEDIA_DESK_ALLOWED_NETWORKS','192.168.1.0/24,127.0.0.1/32').split(','))
 lock=threading.RLock()
 playback_lock=threading.Lock()
+audio_queue=None
+shuffle_file=CONFIG_DIR/'audio-shuffle.json'
+try:
+    audio_shuffle=json.loads(shuffle_file.read_text(encoding='utf-8')) is True
+except (FileNotFoundError,ValueError):
+    audio_shuffle=False
 configured_password=settings.get('MEDIA_DESK_PASSWORD','')
 env_password_hash=generate_password_hash(configured_password) if configured_password else None
 del configured_password
@@ -182,6 +189,11 @@ def status():
             state.update(rpc('Player.GetProperties',playerid=i,properties=['speed','percentage','time','totaltime']))
             item=rpc('Player.GetItem',playerid=i,properties=['file'])['item']
             state.update(id=i,title=item['label'])
+            media_path=Path(item.get('file',''))
+            for section in ('Music','Audiobooks'):
+                if media_path.is_relative_to(roots[section]):
+                    state['audio_track']=dict(root=section,path=str(media_path.relative_to(roots[section])))
+                    break
             if Path(item.get('file','')).parent==chip.KODI_STAGE:
                 state['chip']=Path(item['file']).name
                 with chip.db() as c:
@@ -190,7 +202,73 @@ def status():
     except Exception:
         state=dict(offline=True)
     state['login_required']=env_password_hash is not None
+    state['audio_shuffle']=audio_shuffle
     return state
+
+@dataclass
+class AudioQueue:
+    items: list
+    offset: int
+    loaded: int
+    started_shuffled: bool=False
+
+def queue_is_current(queue):
+    current=rpc('Playlist.GetItems',playlistid=0,properties=['file'],limits=dict(start=0,end=1))
+    first=current.get('items') or []
+    if current['limits']['total']!=queue.loaded-queue.offset or not first:return False
+    item=first[0]['file']
+    if audio_shuffle:
+        return any(entry['file']==item for entry in queue.items[queue.offset:queue.loaded])
+    return item==queue.items[queue.offset]['file']
+
+def fill_audio_queue(queue):
+    global audio_queue
+    while True:
+        with playback_lock:
+            if audio_queue is not queue or queue.loaded>=len(queue.items):
+                return
+            try:
+                if not queue_is_current(queue):
+                    audio_queue=None
+                    return
+                batch=next(playlist_batches(queue.items[queue.loaded:queue.loaded+64]))
+                rpc('Playlist.Add',playlistid=0,item=batch)
+                queue.loaded+=len(batch)
+                if queue.started_shuffled:
+                    # Shuffle the first batch around the track that is already playing.
+                    queue.started_shuffled=False
+                    if audio_shuffle and any(player['type']=='audio' for player in rpc('Player.GetActivePlayers')):
+                        rpc('Player.SetShuffle',playerid=0,shuffle=False)
+                        rpc('Player.SetShuffle',playerid=0,shuffle=True)
+            except (OSError,ValueError):
+                audio_queue=None
+                app.logger.exception('Could not add the next batch to the Kodi audio queue')
+                return
+        time.sleep(0.05)
+
+def start_queue_worker(queue):
+    threading.Thread(target=fill_audio_queue,args=(queue,),daemon=True,name='kodi-audio-queue').start()
+
+def start_audio_queue(items,position):
+    """Start near the selected track. The caller holds playback_lock."""
+    global audio_queue
+    audio_queue=None
+    if audio_shuffle:
+        # Start the clicked track first and keep the entire list available to shuffle.
+        items=items[position:]+items[:position]
+        position=offset=0
+        loaded=1
+    else:
+        offset=max(0,position-8)
+        loaded=min(len(items),position+9)
+    rpc('Playlist.Clear',playlistid=0)
+    for batch in playlist_batches(items[offset:loaded]):
+        rpc('Playlist.Add',playlistid=0,item=batch)
+    rpc('Player.Open',item=dict(playlistid=0,position=position-offset),
+        options=dict(shuffled=audio_shuffle,repeat='all' if audio_shuffle else 'off'))
+    audio_queue=queue=AudioQueue(items,offset,loaded,started_shuffled=audio_shuffle)
+    if loaded<len(items):
+        start_queue_worker(queue)
 
 def play_audio_list(data):
     key=data.get('root')
@@ -212,17 +290,53 @@ def play_audio_list(data):
             continue
         items.append(dict(file=str(p)))
     with playback_lock:
-        rpc('Playlist.Clear',playlistid=0)
-        rpc('Playlist.Add',playlistid=0,item=items)
-        rpc('Player.Open',item=dict(playlistid=0,position=start),options=dict(shuffled=False,repeat='off'))
+        start_audio_queue(items,start)
+
+def set_audio_shuffle(enabled):
+    global audio_shuffle
+    if type(enabled) is not bool:abort(400)
+    with playback_lock:
+        player=next((p for p in rpc('Player.GetActivePlayers') if p['type']=='audio'),None)
+        queue=audio_queue
+        restore_prefix=False
+        if player is not None:
+            i=player['playerid']
+            item=rpc('Player.GetItem',playerid=i,properties=['file'])['item']
+            if Path(item.get('file','')).parent!=chip.KODI_STAGE:
+                restore_prefix=enabled and queue and queue.offset and queue_is_current(queue)
+                rpc('Player.SetShuffle',playerid=i,shuffle=enabled)
+                rpc('Player.SetRepeat',playerid=i,repeat='all' if enabled else 'off')
+            else:
+                player=None
+        audio_shuffle=enabled
+        if restore_prefix:
+            finished_loading=queue.loaded==len(queue.items)
+            queue.items=queue.items[queue.offset:]+queue.items[:queue.offset]
+            queue.loaded-=queue.offset
+            queue.offset=0
+            if finished_loading:start_queue_worker(queue)
+        shuffle_file.parent.mkdir(mode=0o700,exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=shuffle_file.parent,
+                                         prefix='.audio-shuffle-',delete=False) as f:
+            tmp=Path(f.name)
+            try:
+                f.write(json.dumps(enabled)+'\n')
+                f.flush()
+                tmp.replace(shuffle_file)
+            finally:
+                tmp.unlink(missing_ok=True)
+        return dict(playing=player is not None)
 
 @app.post('/control')
 def control():
+    global audio_queue
     if not request.content_length or request.content_length>8000000:abort(413)
     d=request.json
     op=d['op']
     if op=='play-list':
         play_audio_list(d)
+    elif op=='shuffle':
+        return set_audio_shuffle(d.get('enabled'))
     elif op in ('play','queue'):
         key=d['root']
         if key not in ('Music','Audiobooks','Movies'):abort(400)
@@ -230,13 +344,30 @@ def control():
         movie=key=='Movies'
         if not p.is_file() or p.suffix.lower() not in (video if movie else audio):abort(400)
         with playback_lock:
-            if op=='play':rpc('Player.Open',item=dict(file=str(p)))
+            if op=='play':
+                audio_queue=None
+                rpc('Player.Open',item=dict(file=str(p)))
+            elif not movie and audio_queue and audio_queue.loaded<len(audio_queue.items):
+                audio_queue.items.append(dict(file=str(p)))
             else:rpc('Playlist.Add',playlistid=int(movie),item=dict(file=str(p)))
     elif op=='volume':rpc('Application.SetVolume',volume=max(0,min(100,int(d['value']))))
     elif op=='mute':rpc('Application.SetMute',mute='toggle')
     else:
         i=int(d['id'])
-        if op in ('PlayPause','Stop'):rpc('Player.'+op,playerid=i)
+        if op=='Stop':
+            with playback_lock:
+                if i==0:audio_queue=None
+                rpc('Player.Stop',playerid=i)
+        elif op=='previous' and i==0:
+            with playback_lock:
+                queue=audio_queue
+                if queue and queue.offset and not audio_shuffle:
+                    state=rpc('Player.GetProperties',playerid=i,properties=['playlistid','position'])
+                    if (state['playlistid']==0 and state['position']==0 and queue_is_current(queue)):
+                        start_audio_queue(queue.items,queue.offset-1)
+                        return {}
+                rpc('Player.GoTo',playerid=i,to=op)
+        elif op=='PlayPause':rpc('Player.PlayPause',playerid=i)
         elif op in ('previous','next'):rpc('Player.GoTo',playerid=i,to=op)
         elif op=='seek':rpc('Player.Seek',playerid=i,value={'percentage':float(d['value'])})
         else:abort(400)
