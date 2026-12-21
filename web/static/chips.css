@@ -1,0 +1,75 @@
+#chips,#chipDock{--acid:#bcec76;--slate:#1a2532;--faint:#a2b4c7;--line:#2a394a}
+body.chipping :is(#query,#rows,#count,#more,#player){display:none}
+body.chipping main{padding-bottom:235px}
+#chips{margin-top:18px}
+#chips button,#chipDock button{padding:9px 12px}
+#chips button:disabled,#chipDock button:disabled{opacity:.44;cursor:default;background:#202935;color:#ddd}
+#chips button:focus-visible,#chipDock button:focus-visible{outline:2px solid var(--acid)}
+#chips button.primary,#chipDock button.primary{background:var(--acid);color:#14231c;border-color:transparent;font-weight:650}
+#chNav{gap:5px;border-block:1px solid var(--line);padding:8px 0;margin:15px 0 18px}
+#chNav button{border:0;background:none;color:#b8c6db}
+#chNav button.active,#chNav button:hover{background:#253930;color:var(--acid)}
+#chSearch{flex:1 1 220px;background:#16202b}
+#chTools select{max-width:200px}
+#chTools{margin-bottom:13px}
+#chMeta{justify-content:space-between;min-height:42px;color:#b9c8d8;font-size:14px}
+#chMeta button{font-size:13px}
+.chLegend,.chSong{display:grid;grid-template-columns:22px 40px minmax(150px,1fr) minmax(92px,.4fr) 60px 58px 42px 42px;align-items:center;gap:10px;padding:11px 3px;border-bottom:1px solid var(--line)}
+.chLegend{position:sticky;top:0;z-index:1;background:#10151c;font-size:12px;color:#94a9bf;text-transform:uppercase;letter-spacing:.08em}
+.chSong:hover{background:#17212b}
+.chSong.playing{background:#20332e;box-shadow:inset 2px 0 var(--acid)}
+#chips .chSong button{font-size:17px;padding:7px}
+#chips .chSong .chBand,#chips .chSong .chInfo{border:none;background:transparent;color:inherit;font-size:14px;text-align:left;padding:0;overflow-wrap:anywhere}
+#chips .chSong .chInfo{font-weight:600}
+#chips .chSong .chBand{color:var(--faint)}
+#chips .chSong .chBand:hover,#chips .chSong .chInfo:hover{color:var(--acid)}
+.chSong small{font-weight:400;font-size:12px;margin:4px 0 0}
+.chSong .format{font:12px monospace;color:#a1dbfc}
+.chSong time{font:13px monospace;color:var(--faint)}
+.chSong .liked{color:#ff9ba4}
+.chSong input,.chLegend input{width:17px;height:17px;margin:1px;cursor:pointer}
+#chCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px}
+#chCards button{text-align:left;padding:17px;overflow-wrap:anywhere}
+#chCards button:hover small{color:#1c372d}
+#chLoad{margin-top:14px}
+#chLine{margin-bottom:12px}
+#chLine h2{margin:0 8px 0 0;font-size:19px;overflow-wrap:anywhere}
+#chipDock{z-index:2;box-shadow:0 -10px 35px #0003;padding-bottom:env(safe-area-inset-bottom)}
+#chipDock>div{padding:13px 20px}
+#chPlaying{flex:1;min-width:0}
+#chPlaying b,#chPlaying small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chPlaying b{color:var(--acid)}
+#chPlaying small{font-size:12px;margin-bottom:0}
+#chScope{width:125px;height:40px;image-rendering:pixelated}
+#chTop{flex-wrap:nowrap}
+#chPlace{max-width:154px}
+#chTime{font:12px monospace;color:#b4c8d7;margin:8px 0}
+#chControls,#chTransport{gap:6px}
+#chControls button{font-size:13px}
+#chControls #chPlay:disabled{background:#202935;color:#ddd}
+#chVolume{max-width:130px}
+#chControls label{display:flex;gap:6px;align-items:center;font-size:12px;margin-left:auto}
+#chTime input{border:0}
+#notice{z-index:10}
+#mixDialog{background:#182532;color:white;border:1px solid #3b5268;border-radius:16px;width:min(390px,94%);padding:22px}
+#mixDialog input,#mixDialog select{width:100%;margin-bottom:14px}
+#mixDialog::backdrop{background:#040b13ae}
+#mixDialog h2{margin-top:0}
+#chHint{color:#fcc695}
+@media(max-width:720px){
+.chSong,.chLegend{grid-template-columns:18px 33px minmax(0,1fr) 36px 34px;gap:6px;padding:9px 0}
+.chSong .chBand,.chSong .format,.chSong time,.chLegend span:nth-child(n+4){display:none}
+.chSong .chInfo small{font-size:11px}
+#chScope{width:50px;height:30px}
+#chipDock>div{padding:10px}
+#chTransport{width:100%}
+#chControls button,#chPlace{padding:8px;font-size:12px}
+#chTransport button{min-height:36px}
+#chControls label{margin-left:0}
+#chVolume{width:75px}
+#chNav{display:flex;overflow:auto;flex-wrap:nowrap}
+#chNav button{white-space:nowrap}
+#chTools select{max-width:46%;flex:1}
+#chips #chSearch{flex-basis:100%}
+#chCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
