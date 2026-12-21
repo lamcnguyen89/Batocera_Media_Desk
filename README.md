@@ -30,7 +30,7 @@ Use `batocera-services restart MediaDesk` to restart a running service and check
 
 ## Configuration
 
-Copy `.env.example` to `.env` in the project root and edit values for your installation. The app reads it on startup, and process environment variables take precedence. Use quotes around paths with spaces. Restart Media Desk after changing the file.
+The installer copies `.env.example` to `.env` in the project root if `.env` is missing. Edit `.env` for your installation. The app reads it on startup, and process environment variables take precedence. Use quotes around paths with spaces. Restart Media Desk after changing the file.
 
 Set `Project_Title="Media Desk"` in `.env` to customize the browser tab title and page header. The default title is Media Desk.
 
