@@ -5,15 +5,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from web import app
 
 import tempfile
+from contextlib import chdir
 from flask import Flask
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+ app.catalog.DB=Path(tmp)/'db'/'media-library.db'
+ keys=['Book/Chapter 03.mp3','Book/Chapter 01.mp3','Book/Chapter 02.mp3']
+ for key in ('Music','Audiobooks'):
+    app.roots[key]=Path(tmp)/key
+    app.roots[key].mkdir()
+ for key in keys:
+    chapter=app.roots['Audiobooks']/key
+    chapter.parent.mkdir(exist_ok=True)
+    chapter.touch()
  a=Flask('books')
  app.songs.register(a,app.path,app.name,Path(tmp),app.audio)
  c=a.test_client()
  url='/songs?root=Audiobooks'
- keys=list(c.get(url).json['songs'])[:3][::-1]
  data=dict(root='Audiobooks',title='Chapters',tracks=keys)
- assert c.post('/playlists',json=data).status_code==200
+ result=c.post('/playlists',json=data)
+ assert result.status_code==200
+ assert result.json=={'source':'Audiobooks/Chapters.m3u8'}
+ assert (app.roots['Audiobooks']/'Chapters.m3u8').is_file()
  assert c.post('/playlists',json=data).status_code==409
  assert c.post('/playlists',json=dict(data,root='Music',title='Other')).status_code==400
  assert c.post('/playlists',json=dict(data,root='ROMs')).status_code==400

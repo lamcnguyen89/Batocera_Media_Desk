@@ -1,16 +1,24 @@
 #!/bin/bash
-cd /userdata/system/media-desk || exit 1
+project_dir=/userdata/system/media-desk-repo
+app="$project_dir/web/app.py"
+pid_file=/var/run/MediaDesk.pid
 umask 077
+
 running() {
-    test -s /var/run/MediaDesk.pid && grep -aq '/userdata/system/media-desk/web/app.py' "/proc/$(cat /var/run/MediaDesk.pid)/cmdline" 2>/dev/null
+    read -r pid 2>/dev/null < "$pid_file" || return 1
+    [[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
+    # Recognize the previous install so the first restart can stop it.
+    tr '\000' '\n' 2>/dev/null < "/proc/$pid/cmdline" |
+        grep -Fxq -e "$app" -e '/userdata/system/media-desk/web/app.py'
 }
 case "$1" in
 start)
     running && exit 0
-    setsid /usr/bin/python3 /userdata/system/media-desk/web/app.py </dev/null >>server.log 2>&1 &
-    echo $! >/var/run/MediaDesk.pid ;;
+    cd "$project_dir" || exit 1
+    setsid /usr/bin/python3 "$app" </dev/null >>server.log 2>&1 &
+    echo $! > "$pid_file" ;;
 stop)
-    if running; then kill "$(cat /var/run/MediaDesk.pid)"; fi ;;
+    if running; then kill "$pid"; fi ;;
 status)
     if running; then echo running; else echo stopped; fi ;;
 esac

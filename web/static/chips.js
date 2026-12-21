@@ -6,9 +6,9 @@ const compare=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'}).com
 const units=t=>t.seconds?fmtTime(t.seconds):'–'
 const short=t=>t.path.split('/').pop().replace(/\.[^.]+$/,'')
 let records=[],lookup=new Map(),mixes=[],unsupported=[],selected=new Set()
-let currentView='Songs',group='',mixId=0,limitRows=60,allRows=[],visibleRows=[],scanTimer,serial=0,active=false
+let currentView='Songs',group='',mixId=0,visibleRows=[],scanTimer,serial=0,active=false
 let order=[],cursor=-1,now=null,cycle=0,shuffled=false,repeat=0,busy=false,playing=false
-let kodi={},remoteFile='',remoteSeen=false,errors=0,seekHeld=false,recorded=false
+let kodi={},remoteFile='',remoteSeen=false,failedCycle=-1,seekHeld=false,recorded=false
 let kodiCommand=Promise.resolve(),openedFile=''
 let context,analyser,spectrum,raf,prepared=0,manualEnd=-1
 const remote=()=>el('chPlace').value==='kodi'
@@ -68,7 +68,7 @@ function progress(state){
  },1800)
 }
 function view(v,band='',id=0){
- currentView=v;group=band;mixId=id;limitRows=60
+ currentView=v;group=band;mixId=id
  el('chSearch').value='';el('chFormat').value=''
  el('chSort').value=['Queue','Playlists'].includes(v)?'original':v==='Recent'?'recent':'title'
  draw()
@@ -76,16 +76,19 @@ function view(v,band='',id=0){
 function sortTracks(rows){
  const key=el('chSort').value
  if(key==='original')return rows
- if(key==='reverse')return rows.sort((a,b)=>compare(b.title,a.title))
+ const field=key==='reverse'?'title':key.replace(/-desc$/,'')
+ const direction=key==='reverse'||key.endsWith('-desc')?-1:1
  return rows.sort((a,b)=>{
    if(key==='seconds')return (a.seconds||Infinity)-(b.seconds||Infinity)
    if(key==='plays'||key==='recent')return b[key]-a[key]
-   return compare(a[key],b[key])||compare(a.title,b.title)
+   if(!a[field]!==!b[field])return a[field]?-1:1
+   return direction*compare(a[field],b[field])||compare(a.title,b.title)
  })
 }
 function draw(){
  if(!active)return
  const nav=el('chNav'),line=el('chLine'),list=el('chList'),meta=el('chMeta')
+ trackWindow=null
  nav.replaceChildren();line.replaceChildren();list.replaceChildren();meta.replaceChildren()
  for(const name of ['Songs','Groups','Playlists','Favorites','Recent','Queue'])
    act(nav,name,()=>view(name)).className=currentView===name?'active':''
@@ -107,7 +110,7 @@ function draw(){
    act(line,'Delete',async()=>{if(confirm('Delete this playlist? Audio files will stay in your library.')){await api('chips/mix',{id:mixId,remove:true});view('Playlists');await refresh()}})
  }
  if(cards){
-   allRows=visibleRows=[]
+   visibleRows=[]
    const box=add(list,'div','');box.id='chCards'
    if(collection){
      const found=mixes.filter(m=>match(m.title))
@@ -127,15 +130,15 @@ function draw(){
        add(b,'b',band);add(b,'small',n+' tracks')
      }
    }
-   el('chLoad').hidden=true
    return
  }
  let tracks=queueView?order.map(id=>lookup.get(id)):mixId?mix().tracks.map(id=>lookup.get(id)):records
  tracks=tracks.filter(t=>t&&(!group||t.band===group)&&(currentView!=='Favorites'||t.fav)&&(currentView!=='Recent'||t.plays))
- allRows=queueView?tracks:sortTracks(tracks)
- visibleRows=allRows.map((t,index)=>({t,index})).filter(o=>queueView?match(o.t.path+' '+o.t.title):filter(o.t))
+ if(!queueView)sortTracks(tracks)
+ visibleRows=tracks.map((t,index)=>({t,index})).filter(o=>queueView?match(o.t.path+' '+o.t.title):filter(o.t))
  const ids=visibleRows.map(o=>o.t.id)
- const playable=visibleRows.filter(o=>usable(o.t)).map(o=>o.t.id)
+ const ready=visibleRows.filter(o=>usable(o.t))
+ const playable=ready.map(o=>o.t.id)
  add(meta,'span',ids.length.toLocaleString()+' tracks'+(selected.size?' · '+selected.size+' selected':''))
  const actions=add(meta,'div','');actions.className='bar'
  if(!queueView){
@@ -152,32 +155,44 @@ function draw(){
  }
  if(ids.length!==playable.length)hint.textContent=(ids.length-playable.length)+(ids.length-playable.length===1?' track unavailable.':' tracks unavailable.')+' Play all skips unavailable tracks.'
  if(!ids.length)hint.textContent=queueView?'Queue a track with + or choose Play all.':mixId?'Select tracks in Songs, then save them to this playlist.':'No matching tracks.'
- const head=add(list,'div','');head.className='chLegend'
+ const head=add(list,'div','');head.className='headings chLegend'
  const select=add(head,'input','');select.type='checkbox';select.title='Select all matching tracks';select.setAttribute('aria-label',select.title)
  select.checked=ids.length>0&&ids.every(id=>selected.has(id))
  select.indeterminate=!select.checked&&ids.some(id=>selected.has(id))
  select.onchange=()=>{for(const id of ids)select.checked?selected.add(id):selected.delete(id);draw()}
- for(const text of ['','Track','Group','Type','Time'])add(head,'span',text)
- for(const {t,index} of visibleRows.slice(0,limitRows)){
-   const row=add(list,'div','');row.className='chSong'+(t.id===now?.id?' playing':'')
+ const columns=add(head,'div','');columns.className='track-fields'
+ const sort=el('chSort')
+ for(const [label,asc,desc] of [['Name','title','reverse'],['Composer','author','author-desc'],['Group','band','band-desc']]){
+   if(queueView)add(columns,'span',label)
+   else act(columns,label+(sort.value===asc?' ↑':sort.value===desc?' ↓':''),()=>{
+     sort.value=sort.value===asc?desc:asc
+     draw()
+   })
+ }
+ showTrackList(list,visibleRows,entry=>{
+   const {t,index}=entry
+   const row=document.createElement('div');row.className='track chSong'+(t.id===now?.id?' playing':'')
    const check=add(row,'input','');check.type='checkbox';check.checked=selected.has(t.id);check.setAttribute('aria-label','Select '+t.title)
    check.onchange=()=>{check.checked?selected.add(t.id):selected.delete(t.id);draw()}
-   const go=()=>queueView?playAt(index):start(playable,playable.indexOf(t.id))
+   const go=()=>queueView?playAt(index):start(playable,ready.indexOf(entry))
    const can=usable(t)
-   act(row,can?'▶':'–',go,can?'Play '+t.title:t.reason||'No decoder installed').disabled=!can
-   const name=act(row,t.title,go,t.path);name.className='chInfo';name.disabled=!can
-   const info=[t.author,short(t)!==t.title?short(t):t.band,t.fmt.toUpperCase(),!can?t.reason||'Needs decoder':'',t.plays?t.plays+' plays':''].filter(Boolean)
+   const cells=add(row,'div','');cells.className='track-fields'
+   const name=act(cells,'',go,can?'Play '+t.title:t.reason||'No decoder installed')
+   name.className='chInfo';name.disabled=!can;name.title=t.path
+   add(name,'b',t.title)
+   const info=[short(t)!==t.title?short(t):'',t.fmt.toUpperCase(),units(t),!can?t.reason||'Needs decoder':'',t.plays?t.plays+' plays':''].filter(Boolean)
    add(name,'small',info.join(' · '))
-   act(row,t.band,()=>view('Groups',t.band)).className='chBand'
-   add(row,'span',t.fmt.toUpperCase()).className='format'
-   add(row,'time',units(t))
+   const author=t.author||'Unknown composer'
+   add(cells,'span',author).title=author
+   act(cells,t.band,()=>view('Groups',t.band),t.band).className='chBand'
    act(row,t.fav?'♥':'♡',async()=>{
       const fav=!t.fav;await api('chips/'+t.id+'/mark',{fav});t.fav=fav;draw()
    },t.fav?'Remove favorite':'Favorite').className=t.fav?'liked':''
    if(queueView)act(row,'×',()=>removeQueued(index),'Remove from queue')
    else act(row,'+',()=>append([t.id]),'Add to queue').disabled=!can
- }
- el('chLoad').hidden=visibleRows.length<=limitRows
+   return row
+ })
+ paintTracks()
 }
 async function updateMix(data){
  const res=await api('chips/mix',data)
@@ -220,13 +235,17 @@ function start(ids,i){
 }
 function advance(delta=1,auto=false){
  if(!order.length)return
- let i=auto&&repeat===2?cursor:cursor+delta
- if(i<0)i=repeat===1?order.length-1:0
- if(i>=order.length){
-    if(repeat===1)i=0
-    else{cursor=-1;stop();return}
+ if(auto&&repeat===2&&usable(lookup.get(order[cursor]))){playAt(cursor);return}
+ let i=cursor+delta
+ for(let remaining=order.length;remaining>0;remaining--,i+=delta){
+   if(i<0)i=repeat===1?order.length-1:0
+   if(i>=order.length){
+     if(repeat!==1)break
+     i=0
+   }
+   if(usable(lookup.get(order[i]))){playAt(i);return}
  }
- playAt(i,auto)
+ cursor=-1;stop()
 }
 function mark(){
  if(recorded||!now)return
@@ -246,36 +265,39 @@ function stop(){
    const file=openedFile
    openedFile=''
    const state=await api('status')
-   if(state?.chip===file)await control('Stop',{id:state.id})
+   if(state?.chip===file)await api('control',{op:'Stop',id:state.id})
  }).catch(e=>notice(e.message))
  remoteFile='';remoteSeen=false;busy=playing=false;now=null
  audio.pause();audio.removeAttribute('src');audio.load();updateDock();draw()
 }
+function stopKodi(){
+ if(!remoteFile||kodi.chip!==remoteFile)return false
+ stop()
+ return true
+}
 function failure(msg){
+ if(failedCycle===cycle)return
+ failedCycle=cycle
  notice(msg);busy=playing=false;remoteFile='';updateDock()
- if(++errors<3&&cursor+1<order.length&&!remote()&&repeat!==2){
+ if(cursor+1<order.length&&repeat!==2){
    const token=cycle;setTimeout(()=>{if(token===cycle)advance(1,true)},1600)
  }
 }
-async function playAt(i,auto=false){
+async function playAt(i){
  const t=lookup.get(order[i]);if(!usable(t)){notice('Track unavailable. Try rescanning.');return}
- if(!auto)errors=0
  const token=++cycle
  cursor=i;busy=true;playing=false;now=t;recorded=false;remoteFile='';remoteSeen=false;prepared=0
  audio.pause();updateDock();draw()
  if(remote()){
    try{
-     const info=await api('chips/'+t.id+'/prepare',{})
-     if(cycle!==token)return
-     t.seconds=info.seconds
      await commandKodi(async()=>{
        if(cycle!==token)return
        const res=await api('chips/'+t.id+'/kodi',{})
        openedFile=res.file
-       if(cycle===token)remoteFile=openedFile
+       if(cycle===token){remoteFile=openedFile;t.seconds=res.seconds}
      })
      if(cycle!==token)return
-     pollKodi()
+     watchKodi(token)
      setTimeout(()=>{if(token===cycle&&!remoteSeen)failure('Kodi did not start this track.')},12000)
    }catch(e){if(token===cycle)failure(e.message)}
  }else{
@@ -288,13 +310,20 @@ async function playAt(i,auto=false){
    }
  }
 }
-function status(s){
+async function watchKodi(token){
+ if(token!==cycle||!remoteFile)return
+ try{await pollKodi()}catch{}finally{
+   if(token===cycle&&remoteFile)setTimeout(()=>watchKodi(token),650)
+ }
+}
+function status(s,token){
+ if(token!==cycle)return
  kodi=s
  if(!remote())return
  if(!seekHeld&&s.volume!=null)el('chVolume').value=s.volume
  if(!remoteFile)return
  if(s.chip===remoteFile){
-    remoteSeen=true;busy=false;playing=!!s.speed;errors=0
+    remoteSeen=true;busy=false;playing=!!s.speed
     if(playing)mark()
     updateDock()
  }else if(remoteSeen&&!s.offline){
@@ -349,7 +378,7 @@ function meter(){
  if(analyser)analyser.getByteFrequencyData(spectrum)
  for(let i=0;i<26;i++){
    let bars=playing&&!remote()&&spectrum?Math.ceil(spectrum[Math.round(i**1.45)]/23):1
-   for(let j=0;j<bars;j++){ctx.fillStyle=j>8?'#ffc77a':j>4?'#bcec76':'#73dfbe';ctx.fillRect(i*6,44-j*4,4,3)}
+   for(let j=0;j<bars;j++){ctx.fillStyle=j>8?'#efdcff':j>4?'#d1a8ff':'#a56af0';ctx.fillRect(i*6,44-j*4,4,3)}
  }
  if(playing&&!remote())raf=requestAnimationFrame(meter)
 }
@@ -357,9 +386,8 @@ function init(){
  el('chSearch').dataset.ready='1'
  const back=act(document.querySelector('main header'),'♫ Chiptunes',()=>{tab='Batocera';switchFolder('BatoceraMusic')})
  back.id='chipBack';back.hidden=true
- options(el('chSort'),[['title','Title A–Z'],['reverse','Title Z–A'],['band','Group'],['author','Composer'],['fmt','Format'],['seconds','Duration'],['plays','Most played'],['recent','Recently played'],['original','Original order']],'title')
- el('chSearch').oninput=el('chFormat').onchange=el('chSort').onchange=()=>{limitRows=60;draw()}
- el('chLoad').onclick=()=>{limitRows+=60;draw()}
+ options(el('chSort'),[['title','Name A–Z'],['reverse','Name Z–A'],['band','Group A–Z'],['band-desc','Group Z–A'],['author','Composer A–Z'],['author-desc','Composer Z–A'],['fmt','Format'],['seconds','Duration'],['plays','Most played'],['recent','Recently played'],['original','Original order']],'title')
+ el('chSearch').oninput=el('chFormat').onchange=el('chSort').onchange=draw
  el('chRescan').onclick=async()=>{await api('chips/scan',{});progress({busy:true})}
  el('mixTarget').onchange=()=>{el('mixName').hidden=!!el('mixTarget').value;el('mixName').required=!el('mixName').hidden}
  el('mixCancel').onclick=()=>el('mixDialog').close()
@@ -372,11 +400,12 @@ function init(){
     }catch(err){el('mixMessage').textContent=err.message}
  }
  audio.volume=.8
- audio.onplaying=()=>{if(remote()||!now)return;busy=false;playing=true;errors=0;mark();updateDock();meter()}
+ audio.onplaying=()=>{if(remote()||!now)return;busy=false;playing=true;mark();updateDock();meter()}
  audio.onloadedmetadata=()=>{if(now&&!remote())now.seconds=Math.round(audio.duration);paintTime()}
  audio.ontimeupdate=()=>{if(!remote())paintTime()}
  audio.onpause=()=>{if(!remote()){playing=false;updateDock()}}
- audio.onended=()=>{if(!remote())advance(1,true)}
+ audio.onended=()=>{if(!remote()&&now&&audio.ended)advance(1,true)}
+ audio.onerror=()=>{if(!remote()&&now&&audio.error)failure('Could not decode '+now.title)}
  el('chPrev').onclick=()=>advance(-1);el('chNext').onclick=()=>advance()
  el('chStop').onclick=stop
  el('chQueue').onclick=()=>{view('Queue');window.scrollTo(0,0)}
@@ -411,5 +440,5 @@ function init(){
  }
  updateDock()
 }
-return {open,visible,status}
+return {open,visible,status,stopKodi,playbackCycle:()=>cycle}
 })()

@@ -1,9 +1,27 @@
-import json,os,threading
+import json,os,tempfile,threading
 from pathlib import Path
 import mutagen
 from flask import request,abort
+from . import catalog
 
-scan_lock=threading.Lock()
+SORT_FILE=Path(__file__).resolve().parents[1]/'config'/'song-sorting.json'
+SORT_FIELDS=('name','artist','album')
+DEFAULT_SORT={'Music':[['name','asc']],'Audiobooks':[]}
+sort_lock=threading.Lock()
+
+def read_sorts():
+    try:
+        data=json.loads(SORT_FILE.read_text(encoding='utf-8'))
+    except (FileNotFoundError,ValueError):
+        return {}
+    return data if isinstance(data,dict) else {}
+
+def valid_sort(order):
+    return (isinstance(order,list) and len(order)<=len(SORT_FIELDS)
+            and all(isinstance(item,list) and len(item)==2 and item[0] in SORT_FIELDS
+                    and item[1] in ('asc','desc') for item in order)
+            and len({field for field,_ in order})==len(order))
+
 def section(key):
     if key not in ('Music','Audiobooks'):abort(400)
     return key
@@ -19,14 +37,14 @@ def tags(p):
 
 def scan(root,folder,audio,key='Music'):
     cache=Path('tags.json' if key=='Music' else 'book-tags.json')
-    with scan_lock:
+    with catalog.lock:
         try: old=json.loads(cache.read_text())
         except (OSError,ValueError):old={}
         songs={}
         sources=[]
         for start,base in [('Kodi',folder),(key,root)]:
             if base.is_symlink():continue
-            for parent,dirs,files in os.walk(base):
+            for parent,dirs,files in catalog.walk(base):
                 dirs[:]=sorted(d for d in dirs if not d.startswith('.'))
                 for f in sorted(files):
                     p=Path(parent)/f
@@ -66,9 +84,35 @@ def scan(root,folder,audio,key='Music'):
 def register(app,path,name,profile,audio):
     folder=profile/'playlists/music'
     @app.get('/songs')
-    def catalog():
+    def song_catalog():
         key=section(request.args.get('root','Music'))
-        return scan(path(key),folder,audio,key)
+        root=path(key)
+        order=read_sorts().get(key)
+        result=catalog.read(key, 'songs', root, folder, lambda: scan(root,folder,audio,key),
+                            refresh=request.args.get('refresh')=='1')
+        return dict(result,sort=order if valid_sort(order) else DEFAULT_SORT[key])
+
+    @app.post('/songs/sort')
+    def save_sort():
+        if not request.content_length or request.content_length>1024:abort(413)
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict) or not valid_sort(data.get('sort')):abort(400)
+        key=section(data.get('root','Music'))
+        with sort_lock:
+            saved=read_sorts()
+            saved[key]=data['sort']
+            SORT_FILE.parent.mkdir(exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=SORT_FILE.parent,
+                                             prefix='.song-sorting-',delete=False) as f:
+                tmp=Path(f.name)
+                try:
+                    json.dump(saved,f,indent=2)
+                    f.write('\n')
+                    f.flush()
+                    tmp.replace(SORT_FILE)
+                finally:
+                    tmp.unlink(missing_ok=True)
+        return {}
 
     @app.post('/playlists')
     def create_playlist():
@@ -78,6 +122,7 @@ def register(app,path,name,profile,audio):
         key=section(data.get('root','Music'))
         title=name(data['title'].strip())
         filename=name(title+'.m3u8')
+        root=path(key)
         tracks=data.get('tracks')
         if not isinstance(tracks,list) or not tracks:abort(400)
         lines=['#EXTM3U']
@@ -86,12 +131,13 @@ def register(app,path,name,profile,audio):
             p=path(key,track)
             if not p.is_file() or p.suffix.lower() not in audio:abort(400)
             lines.append(str(p))
-        with scan_lock:
-            if folder.resolve()!=folder:abort(403)
-            folder.mkdir(parents=True,exist_ok=True)
-            if any(x.stem.casefold()==title.casefold() for x in folder.iterdir() if x.suffix.lower() in ('.m3u','.m3u8')):abort(409)
+        with catalog.lock:
+            if any(x.stem.casefold()==title.casefold() for x in root.iterdir() if x.suffix.lower() in ('.m3u','.m3u8')):abort(409)
+            catalog.invalidate(key)
             try:
-                with (folder/filename).open('x',encoding='utf8') as f:
+                with tempfile.NamedTemporaryFile(mode='w',encoding='utf8',dir=root,prefix='.playlist-') as f:
                     f.write('\n'.join(lines)+'\n')
+                    f.flush()
+                    os.link(f.name,root/filename)
             except FileExistsError:abort(409)
-        return dict(source='Kodi/'+filename)
+        return dict(source=key+'/'+filename)

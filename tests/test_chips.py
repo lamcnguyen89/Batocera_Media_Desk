@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from web import app
 
 import tempfile,shutil
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from media_engine import chip
 from flask import Flask
 
@@ -56,9 +56,10 @@ def test():
         assert row['id']==i and row['fav']==row['plays']==1
         c.post('/chips/mix',json={'id':mid,'remove':True})
         assert not c.get('/chips').json['mixes']
-        guarded=app.app.test_client()
-        assert guarded.get('/chips').status_code==401
-        assert guarded.get(url+'audio').status_code==401
-        assert guarded.post('/chips/mix',json=m).status_code==403
+        with patch.object(app, 'env_password_hash', app.generate_password_hash('test')):
+            guarded=app.app.test_client()
+            assert guarded.get('/chips').status_code==401
+            assert guarded.get(url+'audio').status_code==401
+            assert guarded.post('/chips/mix',json=m).status_code==403
         print('Chiptune tests passed')
 if __name__=='__main__':test()

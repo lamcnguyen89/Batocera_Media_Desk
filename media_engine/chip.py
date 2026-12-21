@@ -2,9 +2,10 @@
 from contextlib import contextmanager
 from pathlib import Path
 import os,threading,tempfile,subprocess,json,sqlite3,time,wave,shutil,hashlib,stat,logging
+from . import DB_DIR
 
 BASE=Path(__file__).resolve().parent
-DB=BASE.parent/'chiptunes.db'
+DB=DB_DIR/'chiptunes.db'
 CACHE=BASE.parent/'chip-cache'
 KODI_STAGE=Path('/userdata/kodi/music/.media-desk')
 staging=threading.Lock()
@@ -29,6 +30,7 @@ def db():
 
 def init():
     CACHE.mkdir(exist_ok=True)
+    DB.parent.mkdir(mode=0o700,exist_ok=True)
     with db() as c:
         c.executescript('''
         PRAGMA journal_mode=WAL;
@@ -40,6 +42,7 @@ def init():
             id INTEGER PRIMARY KEY, stamp TEXT, reason TEXT);
         CREATE TABLE IF NOT EXISTS mixes(
             id INTEGER PRIMARY KEY, title TEXT UNIQUE COLLATE NOCASE, tracks TEXT);
+        CREATE TABLE IF NOT EXISTS indexed_roots(root TEXT PRIMARY KEY);
         ''')
 
 def run(args,work,timeout=45,data=None):
@@ -127,6 +130,7 @@ def scan(root):
             c.execute('CREATE TEMP TABLE present(path TEXT PRIMARY KEY)')
             c.executemany('INSERT INTO present VALUES(?)',((x,) for x in files))
             c.execute('UPDATE tunes SET active=(path IN present) WHERE active!=(path IN present)')
+            c.execute('INSERT OR IGNORE INTO indexed_roots VALUES (?)',(str(root),))
         state['updated']=int(time.time())
     except Exception:
         state['error']=True
@@ -229,11 +233,15 @@ def kodi_file(wav):
         old.unlink(missing_ok=True)
     return dest
 
-def register(app,path,rpc):
+def register(app,path,rpc,startup=False):
     from flask import request,send_file,abort,jsonify
     init()
     pending=threading.Event()
     source=path('BatoceraMusic')
+    if startup:
+        with db() as c:
+            if not c.execute('SELECT 1 FROM indexed_roots WHERE root=?',(str(source),)).fetchone():
+                pending.set()
     def indexer():
         while True:
             pending.wait(1800)
@@ -308,9 +316,10 @@ def register(app,path,rpc):
     @app.post('/chips/<int:i>/kodi')
     def play(i):
         wav=audiofile(i)
+        seconds=row_for(i)['seconds']
         try:
             with staging:
                 rpc('Player.Open',item={'file':str(kodi_file(wav))})
         except Exception:abort(503)
-        return dict(file=wav.name)
+        return dict(file=wav.name,seconds=seconds)
     return trigger

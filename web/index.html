@@ -1,17 +1,84 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Media Desk</title>
+<link rel="icon" href="/static/favicon.ico">
 <style>
-*{box-sizing:border-box}body{background:#10151c;color:#f2f5fb;font:16px system-ui;margin:0;--mint:#86e3bd;accent-color:var(--mint)}main,footer>div{max-width:1080px;margin:auto;padding:20px}main{padding-bottom:240px}header,nav,.row,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}strong{letter-spacing:2px;color:var(--mint);font-size:14px}button,input,a,select{border:1px solid #34404d;background:#202935;border-radius:10px;color:inherit;padding:11px;font:inherit;min-width:0}button,a,select{cursor:pointer;text-decoration:none;font-size:14px}button:hover,a:hover,.active{background:var(--mint);color:#10251f}h1{font-size:clamp(28px,5vw,46px);margin:24px 0 16px}nav{margin:20px 0}small,p{color:#a8b6c9;display:block;margin:6px 0;font-size:14px}#query{width:100%;padding:16px;margin:15px 0;background:#19222d}.row{padding:14px 0;border-bottom:1px solid #2c3746}.info{flex:1;min-width:130px;overflow-wrap:anywhere}.info b{font-weight:550}footer{position:fixed;bottom:0;width:100%;background:#1a2430;border-top:1px solid #3a4859}footer>div{padding:12px 18px}#title{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--mint)}input[type=range]{padding:0;flex:1;width:90px}#login{max-width:400px;margin:12vh auto}#login input{width:100%;margin:8px 0}#notice{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#ffdfaf;color:#251706;border-radius:10px;padding:12px;z-index:3}#notice:empty,[hidden]{display:none!important}#tools{overflow-wrap:anywhere}#more{margin-top:15px}
+:root{
+  color-scheme:dark;
+  --page:#110a1e;
+  --panel:#1e1230;
+  --control:#29193f;
+  --highlight:#38234f;
+  --divider:#46315d;
+  --control-border:#8c70ad;
+  --text:#f8f1ff;
+  --muted:#d1bfe7;
+  --accent:#d1a8ff;
+  --accent-hover:#e5ccff;
+  --on-accent:#251439;
+}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--text);font:16px system-ui;margin:0;accent-color:var(--accent);isolation:isolate}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:
+    linear-gradient(155deg,#271438d9,#110a1eed),
+    url("/static/Batocera_Wallpaper.jpg") center 36% / cover no-repeat;
+}
+main,footer>div{max-width:1080px;margin:auto;padding:20px}
+main{padding-bottom:240px}
+header,nav,.row,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between}
+header strong{display:flex;align-items:center;gap:10px;letter-spacing:2px;color:var(--accent);font-size:14px}
+button,input,a,select{border:1px solid var(--control-border);background:var(--control);border-radius:10px;color:inherit;padding:11px;font:inherit;min-width:0}
+button,a,select{cursor:pointer;text-decoration:none;font-size:14px}
+button:hover,a:hover,.active{background:var(--accent);color:var(--on-accent)}
+button.active:hover{background:var(--accent-hover)}
+:is(button,input,a,select):focus-visible{outline:2px solid var(--accent-hover);outline-offset:2px}
+input::placeholder{color:var(--muted);opacity:1}
+h1{font-size:clamp(28px,5vw,46px);margin:24px 0 16px}
+nav{margin:20px 0}
+small,p{color:var(--muted);display:block;margin:6px 0;font-size:14px}
+#query{width:100%;padding:16px;margin:15px 0;background:var(--panel)}
+.row{padding:14px 0;border-bottom:1px solid var(--divider)}
+.info{flex:1;min-width:130px;overflow-wrap:anywhere}
+.info b{font-weight:550}
+footer{position:fixed;bottom:0;width:100%;background:var(--panel);border-top:1px solid var(--divider)}
+footer>div{padding:12px 18px}
+#title{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--accent)}
+input[type=range]{padding:0;flex:1;width:90px}
+#login{max-width:400px;margin:12vh auto}
+#login input{width:100%;margin:8px 0}
+#notice{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:var(--accent-hover);color:var(--on-accent);border-radius:10px;padding:12px;z-index:3}
+#notice:empty,[hidden]{display:none!important}
+#tools{overflow-wrap:anywhere}
+#more{margin-top:15px}
 
-.track{display:grid;grid-template-columns:24px 1.4fr 1fr 1fr 166px;align-items:center;gap:12px;border-bottom:1px solid #303945;padding:12px 0;font-size:14px;overflow-wrap:anywhere}
-.track span{color:#c0cddd}.track input{width:18px;height:18px;margin:0;cursor:pointer}
-.headings{position:sticky;top:0;background:#10151c;z-index:1}
-.headings button{text-align:left;color:var(--mint);background:#19222d;padding:9px}
+.track-window{--track-height:68px;position:relative;overflow-anchor:none}
+.track,.headings{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:12px;font-size:14px}
+.track{position:absolute;inset-inline:0;height:var(--track-height);border-bottom:1px solid var(--divider);cursor:pointer}
+.track:hover,.track:focus-within{background:var(--highlight)}
+.track-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:inherit}
+.track-play{align-self:stretch;gap:12px;background:transparent;border:0;border-radius:0;padding:0;text-align:left;font-size:inherit}
+.track-play:hover{background:transparent;color:var(--text)}
+.track-play:focus-visible{outline-offset:-2px}
+.track-fields span,.track-fields small{color:var(--muted)}
+.track-fields b,.track-fields span,.track-fields small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-fields small{margin:4px 0 0;font-size:12px}
+.track input,.headings input{width:18px;height:18px;margin:0;cursor:pointer}
+.headings{position:sticky;top:0;background:var(--page);z-index:1;padding:8px 0}
+.headings button{text-align:left;color:var(--accent);background:var(--panel);padding:9px}
+.headings button:hover{background:var(--highlight)}
 .collection{width:100%;text-align:left;display:block;margin:10px 0;padding:16px;overflow-wrap:anywhere}
-.collection:hover small{color:#153b32}#createList{margin-left:auto;color:#132920;background:var(--mint)}
-@media(max-width:760px){.track{grid-template-columns:20px 1.2fr 1fr 1fr;gap:7px;font-size:13px}.track .bar{grid-column:2/-1}.track button{padding:7px;font-size:13px}#createList{margin-left:0}}
+.collection:hover small{color:var(--on-accent)}
+#createList{margin-left:auto;color:var(--on-accent);background:var(--accent)}
+#createList:hover{background:var(--accent-hover)}
+@media(max-width:760px){.track,.headings{grid-template-columns:20px minmax(0,1fr);gap:7px;font-size:13px}.track-fields{gap:7px}.headings button{padding:7px;font-size:13px}#createList{margin-left:0}}
 </style><link rel="stylesheet" href="/static/chips.css">
-<main><header><strong>▥ &nbsp; MEDIA DESK</strong><button id="exit" hidden>Sign out</button></header>
-<form id="login"><h1>Welcome back</h1><p>Enter your password.</p><input type=password required id="pass" autocomplete=current-password placeholder="Password"><input type=password hidden id="fresh" placeholder="Choose a password" autocomplete=new-password><button class=active>Continue</button></form>
+<main><header><strong><img src="/static/favicon.ico" width="32" height="32" alt="">MEDIA DESK</strong><button id="exit" hidden>Sign out</button></header>
+<form id="login" hidden><h1>Welcome back</h1><p>Enter your password.</p><input type=password required id="pass" autocomplete=current-password placeholder="Password"><button class=active>Continue</button></form>
 <section hidden id="desk"><nav id="tabs"></nav><h1 id="heading"></h1><div id="tools" class=bar></div><section id="chips" hidden>
 <nav id="chNav" aria-label="Chiptune library"></nav>
 <div id="chLine" class="bar"></div>
@@ -24,7 +91,6 @@
 <div class="bar" id="chMeta"></div>
 <small id="chHint" role="status"></small>
 <div id="chList"></div>
-<button id="chLoad">Show more</button>
 <dialog id="mixDialog">
 <form id="mixForm"><h2>Save selection</h2><select id="mixTarget" aria-label="Playlist"></select>
 <input id="mixName" maxlength="90" placeholder="Name your playlist" aria-label="Playlist name">
@@ -61,27 +127,36 @@ let tab='Music',root='Music',dir='',trash=false,items=[],limit=60,playerId,timer
 function notice(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>noticeClear(),4200)}
 function noticeClear(){$('notice').textContent=''}
 window.onunhandledrejection=e=>notice(e.reason.message)
-async function api(url,body){
- let r=await fetch('/'+url,body===undefined?{}:{method:'POST',headers:{'X-Desk':'1','Content-Type':body instanceof File?'application/octet-stream':'application/json'},body:body instanceof File?body:JSON.stringify(body)})
+async function api(url,body,options={}){
+ let r=await fetch('/'+url,body===undefined?options:{...options,method:'POST',headers:{'X-Desk':'1','Content-Type':body instanceof File?'application/octet-stream':'application/json'},body:body instanceof File?body:JSON.stringify(body)})
  if(!r.ok){if(r.status===401&&url!=='login'){if(!$('desk').hidden)location.reload();return null}
  throw Error(({401:'Incorrect code or password',422:'Unable to render this track. Try another file or rescan.',503:'Start Kodi on Batocera first.',409:'Name already exists or parent folder is missing',413:'Insufficient space or file too large',429:'Try again in a minute',403:'Access denied',400:'Invalid name or unsupported item'})[r.status]||'Request failed. Check Kodi and the file path.')}
  return r.json()
 }
 function add(parent,tag,text,fn){let el=document.createElement(tag);el.textContent=text;if(fn)el.onclick=fn;parent.append(el);return el}
 function button(parent,text,fn){return add(parent,'button',text,fn)}
-$('login').onsubmit=async e=>{e.preventDefault();let r=await api('login',{password:$('pass').value,new:$('fresh').value});if(r.setup){$('fresh').hidden=false;$('fresh').required=true;$('fresh').focus();return}location.reload()}
+$('login').onsubmit=async e=>{e.preventDefault();await api('login',{password:$('pass').value});location.reload()}
 $('exit').onclick=async()=>{await api('logout',{});location.reload()}
 const join=(a,b)=>a?a+'/'+b:b
 function fileURL(op,path,extra={}){return 'files?'+new URLSearchParams({root,op,path,...extra})}
 async function change(op,path,extra={},body={}){await api(fileURL(op,path,extra),body);await load()}
-let mode='Songs',source='',catalog={songs:{},lists:[]},sorts=[[0,1]],chosen=new Set()
+let mode='Songs',source='',catalog={songs:{},lists:[]},sorts=[],chosen=new Set(),sortWrites=Promise.resolve()
 const fields=['Name','Artist','Album'],collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'})
+const sortFields=['name','artist','album']
 const audioTab=()=>tab==='Music'||tab==='Audiobooks'
 const books=()=>tab==='Audiobooks'
 const selections={Music:chosen,Audiobooks:new Set()}
-let displayed=[],loadingAudio=false
+let displayed=[],loadingAudio=false,trackWindow,trackFrame=0
 function musicView(view,id=''){
- mode=view;source=id;sorts=view==='Songs'&&!books()?[[0,1]]:[];limit=60;$('query').value='';load()
+ mode=view;source=id;sorts=[];$('query').value='';window.scrollTo(0,0);load()
+}
+function changeSort(order){
+ sorts=order
+ if(mode==='Songs'){
+   const root=tab
+   sortWrites=sortWrites.then(()=>api('songs/sort',{root,sort:order},{keepalive:true})).catch(error=>notice(error.message))
+ }
+ musicRender(true)
 }
 function selection(){
  if(!$('createList'))return
@@ -97,18 +172,21 @@ async function saveSongs(){
  const result=await api('playlists',{title,tracks,root:section})
  selections[section].clear()
  if(tab!==section)return
- chosen.clear();notice('Playlist saved in Kodi')
+ chosen.clear();notice('Playlist saved in '+section)
  if(audioTab())musicView('Playlists',result.source)
 }
-async function musicLoad(seq,t){
+async function musicLoad(seq,t,refresh){
  loadingAudio=true
  for(let v of ['Songs','Playlists'])button(t,books()&&v==='Songs'?'All files':v,()=>musicView(v)).className=mode===v?'active':''
- button(t,'Refresh',load)
+ button(t,'Refresh',()=>load(true))
  $('rows').replaceChildren();$('count').textContent='Loading '+tab.toLowerCase()+'…';$('more').hidden=true
- const incoming=await api('songs?root='+tab)
+ await sortWrites
  if(seq!==version)return
+ const incoming=await api('songs?root='+tab+(refresh?'&refresh=1':''))
+ if(seq!==version||!incoming)return
  loadingAudio=false
  catalog=incoming
+ if(mode==='Songs')sorts=catalog.sort??(books()?[]:[['name','asc']])
  for(let key of chosen)if(!Object.hasOwn(catalog.songs,key))chosen.delete(key)
  let current=catalog.lists.find(x=>x.source===source)
  if(source&&!current){source='';notice('This playlist is no longer available.')}
@@ -118,16 +196,17 @@ async function musicLoad(seq,t){
  if(browsing)button(t,'+ New playlist',()=>{musicView('Songs');notice('Select files, then choose Create playlist.')})
  else{
  button(t,'',saveSongs).id='createList'
- button(t,'Clear selection',()=>{chosen.clear();musicRender()}).id='clearList'
- if(current||books())button(t,current?'Saved order':'Folder order',()=>{sorts=[];musicRender()})
+ button(t,'Clear selection',()=>{chosen.clear();updateTrackSelection()}).id='clearList'
+ if(current||books())button(t,current?'Saved order':'Folder order',()=>changeSort([]))
  }
  musicRender()
 }
-function musicRender(){
+function musicRender(resetScroll=false){
  if(loadingAudio)return
  const unit=books()?'files':'songs'
  const rows=$('rows'),words=$('query').value.toLowerCase().trim().split(/\s+/)
  const match=s=>words.every(w=>s.toLowerCase().includes(w))
+ trackWindow=null
  rows.replaceChildren()
  if(mode==='Playlists'&&!source){
  let lists=catalog.lists.filter(l=>match(l.source)).sort((a,b)=>collator.compare(a.title,b.title))
@@ -141,56 +220,114 @@ function musicRender(){
  const songs=catalog.songs,current=catalog.lists.find(x=>x.source===source)
  displayed=current?[...current.tracks]:Object.keys(songs)
  if(books()&&!current)displayed.sort(collator.compare)
+ const order=sorts.map(([field,direction])=>[sortFields.indexOf(field),direction==='asc'?1:-1])
  displayed.sort((a,b)=>{
- for(let [i,d] of sorts){
+ for(let [i,d] of order){
  let x=songs[a][i],y=songs[b][i]
  if(!x!==!y)return x?-1:1
  let cmp=collator.compare(x,y);if(cmp)return cmp*d
  }
  return 0
  })
- let tracks=displayed.filter(k=>match(k+' '+songs[k].join(' ')))
- selection()
+ const tracks=displayed.filter(k=>match(k+' '+songs[k].join(' ')))
  $('count').textContent=tracks.length.toLocaleString()+' '+unit+' · Click a heading to sort. Shift-click to combine columns.'
- let head=add(rows,'div','');head.className='track headings'
+ $('more').hidden=true
+ const head=add(rows,'div','');head.className='headings'
  const check=add(head,'input','');check.type='checkbox';check.title='Select all matching '+unit;check.setAttribute('aria-label',check.title)
- check.checked=tracks.length>0&&tracks.every(k=>chosen.has(k));check.indeterminate=!check.checked&&tracks.some(k=>chosen.has(k))
- check.onchange=()=>{for(let k of tracks)check.checked?chosen.add(k):chosen.delete(k);musicRender()}
+ check.onchange=()=>{for(let k of tracks)check.checked?chosen.add(k):chosen.delete(k);updateTrackSelection()}
+ const columns=add(head,'div','');columns.className='track-fields'
  ;(books()?['Chapter','Author','Book']:fields).forEach((field,i)=>{
- let n=sorts.findIndex(s=>s[0]===i)
- button(head,field+(n<0?'':(sorts[n][1]>0?' ↑':' ↓')+(sorts.length>1?n+1:'')),e=>{
- let next=[i,n<0?1:-sorts[n][1]]
- if(!e.shiftKey)sorts=[next];else if(n<0)sorts.push(next);else sorts[n]=next
- limit=60;musicRender()
+ let n=sorts.findIndex(s=>s[0]===sortFields[i])
+ button(columns,field+(n<0?'':(sorts[n][1]==='asc'?' ↑':' ↓')+(sorts.length>1?n+1:'')),e=>{
+ let next=[sortFields[i],n<0||sorts[n][1]==='desc'?'asc':'desc']
+ let updated=e.shiftKey?[...sorts]:[]
+ if(e.shiftKey&&n>=0)updated[n]=next;else updated.push(next)
+ changeSort(updated)
  })
  })
- $('more').hidden=tracks.length<=limit
- for(let k of tracks.slice(0,limit)){
- let row=add(rows,'div','');row.className='track'
- let box=add(row,'input','');box.type='checkbox';box.checked=chosen.has(k);box.setAttribute('aria-label','Select '+songs[k][0])
- box.onchange=()=>{if(box.checked)chosen.add(k);else chosen.delete(k);musicRender()}
- songs[k].forEach((s,i)=>{let cell=add(row,i?'span':'b',s||(books()?(i===1?'Unknown author':'Unknown book'):(i===1?'Unknown artist':'Unknown album')));cell.title=k})
- if(books())add(row.children[1],'small',k)
- let actions=add(row,'div','');actions.className='bar'
- button(actions,'▶ Play',()=>control('play',{root:tab,path:k}))
- button(actions,'+ Queue',()=>control('queue',{root:tab,path:k}))
+ showTrackList(rows,tracks,(key,index)=>trackRow(key,tracks,index))
+ trackWindow.check=check
+ if(resetScroll&&head.getBoundingClientRect().top<=0)rows.scrollIntoView()
+ updateTrackSelection()
+ paintTracks()
+}
+function updateTrackSelection(){
+ selection()
+ if(!trackWindow)return
+ const {tracks,check,mounted}=trackWindow
+ check.disabled=!tracks.length
+ check.checked=tracks.length>0&&tracks.every(k=>chosen.has(k))
+ check.indeterminate=!check.checked&&tracks.some(k=>chosen.has(k))
+ for(const [i,row] of mounted)row.firstChild.checked=chosen.has(tracks[i])
+}
+function trackRow(key,tracks,position){
+ const section=tab, metadata=catalog.songs[key], row=document.createElement('div')
+ row.className='track'
+ const box=add(row,'input','');box.type='checkbox';box.checked=chosen.has(key)
+ box.setAttribute('aria-label','Select '+metadata[0])
+ box.onchange=()=>{if(box.checked)chosen.add(key);else chosen.delete(key);updateTrackSelection()}
+ const play=add(row,'button','');play.type='button';play.className='track-fields track-play'
+ play.setAttribute('aria-label','Play '+metadata[0])
+ row.onclick=e=>{if(e.target!==box)control('play-list',{root:section,tracks,position})}
+ const fallbacks=books()?['','Unknown author','Unknown book']:['','Unknown artist','Unknown album']
+ metadata.forEach((value,i)=>{
+   const text=value||fallbacks[i],cell=add(play,i?'span':'b',text)
+   cell.title=text+' · '+key
+ })
+ if(books())add(play.firstChild,'small',key)
+ return row
+}
+function showTrackList(parent,tracks,renderRow){
+ const list=add(parent,'div','');list.className='track-window'
+ const height=parseFloat(getComputedStyle(list).getPropertyValue('--track-height'))
+ list.style.height=tracks.length*height+'px'
+ list.addEventListener('focusout',scheduleTracks)
+ trackWindow={list,tracks,height,renderRow,mounted:new Map()}
+}
+function paintTracks(){
+ if(!trackWindow)return
+ const {list,tracks,height,renderRow,mounted}=trackWindow
+ const top=list.getBoundingClientRect().top, overscan=8
+ const first=Math.max(0,Math.floor(-top/height)-overscan)
+ const end=Math.min(tracks.length,Math.ceil((window.innerHeight-top)/height)+overscan)
+ let before=null
+ for(const [i,row] of mounted){
+   if(i>=first&&i<end)continue
+   if(row.contains(document.activeElement)){if(i>=end)before=row}
+   else{row.remove();mounted.delete(i)}
+ }
+ // Keep overlapping rows mounted so their controls retain keyboard focus.
+ for(let i=end-1;i>=first;i--){
+   let row=mounted.get(i)
+   if(!row){
+     row=renderRow(tracks[i],i);row.style.top=i*height+'px'
+     mounted.set(i,row);list.insertBefore(row,before)
+   }
+   before=row
  }
 }
+function scheduleTracks(){
+ if(!trackWindow||trackFrame)return
+ trackFrame=requestAnimationFrame(()=>{trackFrame=0;paintTracks()})
+}
+window.addEventListener('scroll',scheduleTracks,{passive:true})
+window.addEventListener('resize',scheduleTracks)
 
 const folderNames={ROMs:'ROMs',BatoceraMusic:'Music',BIOS:'BIOS',Music:'Kodi Music',Audiobooks:'Kodi Audiobooks',Movies:'Kodi Movies'}
 function switchFolder(key){chipFiles=false;root=key;dir='';trash=false;$('query').value='';load()}
 function openTab(t){tab=t;
- if(audioTab()){chosen=selections[t];mode='Songs';source='';sorts=books()?[]:[[0,1]]}
+ if(audioTab()){chosen=selections[t];mode='Songs';source='';sorts=[]}
  root=t==='Batocera'?'ROMs':t;dir='';trash=false;playlist=false;$('query').value='';load()}
 let chipFiles=false
-async function load(){
+async function load(refresh=false){
  const seq=++version,t=$('tools'),files=tab==='Batocera'
+ trackWindow=null
  const chipView=files&&root==='BatoceraMusic'&&!chipFiles
  Chiptunes.visible(chipView)
  t.replaceChildren();$('tabs').replaceChildren()
  for(let k of tabs)button($('tabs'),k,()=>openTab(k)).className=k===tab?'active':''
  $('heading').textContent=files?(trash?'Trash · ':'')+folderNames[root]:tab
- if(audioTab())return musicLoad(seq,t)
+ if(audioTab())return musicLoad(seq,t,refresh)
  $('query').placeholder=files?'Search this folder…':'Search titles, artists and folders…'
  if(files){
  for(const key of ['ROMs','BatoceraMusic','BIOS'])button(t,folderNames[key],()=>switchFolder(key)).className=root===key?'active':''
@@ -218,9 +355,9 @@ async function load(){
  button(t,'All files',()=>{playlist=false;render()}).id='all'
  button(t,'Saved playlist',()=>{playlist=true;render()}).id='saved'
  }
- button(t,'Refresh',load)
+ button(t,'Refresh',()=>load(true))
  items=[];limit=60;render();$('count').textContent='Loading…'
- let data=files?await api(fileURL(trash?'trash':'list',dir),{}):await api('library?root='+root)
+ let data=files?await api(fileURL(trash?'trash':'list',dir),{}):await api('library?root='+root+(refresh?'&refresh=1':''))
  if(seq!==version)return
  items=data;render()
 }
@@ -244,13 +381,22 @@ function render(){
  button(row,'Trash',()=>{if(confirm('Move '+path+(label?' and all its contents':'')+' to trash?'))change('delete',path)})
  }}
 }
-$('more').onclick=()=>{limit+=60;render()};$('query').oninput=()=>{limit=60;render()}
-async function control(op,extra={}){await api('control',{op,id:playerId,...extra});if(op==='queue')notice('Added to Kodi queue');setTimeout(pollKodi,350)}
+$('more').onclick=()=>{limit+=60;render()}
+$('query').oninput=()=>{if(audioTab())musicRender(true);else{limit=60;render()}}
+async function control(op,extra={}){
+ if(op==='Stop'&&Chiptunes.stopKodi())return
+ await api('control',{op,id:playerId,...extra})
+ if(op==='queue')notice('Added to Kodi queue')
+ setTimeout(pollKodi,350)
+}
 const clock=t=>[t.hours,t.minutes,t.seconds].map(v=>String(v).padStart(2,'0')).join(':')
-let dragging=false
+let dragging=false,kodiPoll=0,latestKodiPoll=0
 async function pollKodi(){
- let s=await api('status');if(!s)return
- Chiptunes.status(s)
+ const chipCycle=Chiptunes.playbackCycle(),seq=++kodiPoll
+ let s=await api('status');if(!s||seq<latestKodiPoll)return
+ latestKodiPoll=seq
+ $('exit').hidden=!s.login_required
+ Chiptunes.status(s,chipCycle)
  playerId=s.id
  $('title').textContent=s.offline?'Kodi offline · File manager available':s.title||'Kodi ready'
  $('timeline').hidden=s.id==null
@@ -263,5 +409,8 @@ async function pollKodi(){
 }
 $('player').onpointerdown=()=>dragging=true;window.onpointerup=window.onpointercancel=()=>dragging=false
 $('seek').onchange=()=>control('seek',{value:$('seek').value})
-pollKodi().then(ok=>{if(ok){$('login').hidden=true;$('desk').hidden=$('player').hidden=$('exit').hidden=false;load();setInterval(pollKodi,3000)}})
+pollKodi().then(ok=>{
+ $('login').hidden=Boolean(ok)
+ if(ok){$('desk').hidden=$('player').hidden=false;load();setInterval(pollKodi,3000)}
+})
 </script></html>

@@ -240,6 +240,7 @@ setup
 /chip-cache/
 /tags.json
 /book-tags.json
+/config/song-sorting.json
 /before-*
 /pip.json
 /pip.zip
