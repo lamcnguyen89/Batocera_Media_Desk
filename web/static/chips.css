@@ -1,3 +1,4 @@
+/* Chiptune-specific styling layered over the shared track list and player controls. */
 body.chipping :is(#query,#rows,#count,#more,#player){display:none}
 body.chipping main{padding-bottom:235px}
 #chips{margin-top:18px}

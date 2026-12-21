@@ -1,4 +1,5 @@
 #!/bin/bash
+# Batocera calls this launcher with start, stop or status.
 project_dir=/userdata/system/media-desk-repo
 app="$project_dir/web/app.py"
 pid_file=/var/run/MediaDesk.pid
@@ -16,6 +17,7 @@ start)
     running && exit 0
     cd "$project_dir" || exit 1
     mkdir -p logs || exit 1
+    # Give the HTTPS server its own session and send both output streams to the service log.
     setsid /usr/bin/python3 "$app" </dev/null >>logs/server.log 2>&1 &
     echo $! > "$pid_file" ;;
 stop)

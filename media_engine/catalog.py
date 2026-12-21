@@ -12,6 +12,7 @@ lock = threading.RLock()
 
 @contextmanager
 def database():
+    """Open a short-lived SQLite transaction and ensure the snapshot table exists."""
     DB.parent.mkdir(mode=0o700, exist_ok=True)
     with closing(sqlite3.connect(DB)) as conn, conn:
         conn.execute('''
@@ -24,6 +25,10 @@ def database():
 
 
 def read(section, view, root, profile, scan, refresh=False):
+    """Reuse a snapshot only for the matching media root, Kodi profile, section and view.
+
+    Serialize scans with invalidation so a stale scan cannot overwrite a local file change.
+    """
     source = json.dumps([str(root), str(profile)])
     with lock:
         if not refresh:
@@ -46,6 +51,7 @@ def read(section, view, root, profile, scan, refresh=False):
 
 
 def invalidate(section):
+    """Drop all saved views for one section when its source changes."""
     with lock:
         if DB.is_file():
             with database() as conn:

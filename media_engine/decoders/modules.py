@@ -6,6 +6,7 @@ from pathlib import Path
 ptr=c.c_void_p
 lib=c.CDLL('libopenmpt.so.0')
 def fn(name,result,*args):
+    """Bind an OpenMPT C function with explicit argument and return types."""
     f=getattr(lib,'openmpt_'+name)
     f.restype=result
     f.argtypes=args
@@ -18,12 +19,14 @@ release=fn('free_string',None,ptr)
 read=fn('module_read_interleaved_stereo',c.c_size_t,ptr,c.c_int32,c.c_size_t,ptr)
 
 def text(module,key):
+    """Read a metadata string and release the allocation owned by OpenMPT."""
     p=get(module,key)
     if not p:return ''
     try:return c.string_at(p).decode('utf8','replace').strip()[:240]
     finally:release(p)
 
 def process(file,out=None):
+    """Load a bounded module file and return its metadata, optionally writing a stereo WAV."""
     with open(file,'rb') as f: raw=f.read(33554433)
     if len(raw)>33554432:return []
     m=create(raw,len(raw),None,None,None)

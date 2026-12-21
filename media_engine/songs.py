@@ -1,3 +1,4 @@
+"""Music and audiobook metadata, M3U playlists and catalog preferences."""
 import json,os,tempfile,threading
 from pathlib import Path
 import mutagen
@@ -10,6 +11,7 @@ DEFAULT_SORT={'Music':[['name','asc']],'Audiobooks':[]}
 sort_lock=threading.Lock()
 
 def read_sorts():
+    """Read per-library column preferences, falling back to defaults if the file is missing or malformed."""
     try:
         data=json.loads(SORT_FILE.read_text(encoding='utf-8'))
     except (FileNotFoundError,ValueError):
@@ -17,16 +19,19 @@ def read_sorts():
     return data if isinstance(data,dict) else {}
 
 def valid_sort(order):
+    """Check that sort columns are recognized, unique and paired with valid directions."""
     return (isinstance(order,list) and len(order)<=len(SORT_FIELDS)
             and all(isinstance(item,list) and len(item)==2 and item[0] in SORT_FIELDS
                     and item[1] in ('asc','desc') for item in order)
             and len({field for field,_ in order})==len(order))
 
 def section(key):
+    """Limit the songs and playlist routes to the two supported audio libraries."""
     if key not in ('Music','Audiobooks'):abort(400)
     return key
 
 def tags(p):
+    """Read title, artist and album in display-column order with a filename fallback."""
     try:
         data=mutagen.File(p,easy=True) or {}
         def field(k):
@@ -36,6 +41,10 @@ def tags(p):
         return [p.stem,'','']
 
 def scan(root,folder,audio,key='Music'):
+    """Scan the library and load M3U playlists from both the media root and Kodi's music playlist folder.
+
+    Reuse tags when file size and modification time match. Playlist entries refer to indexed relative paths.
+    """
     cache=CONFIG_DIR/('tags.json' if key=='Music' else 'book-tags.json')
     with catalog.lock:
         try: old=json.loads(cache.read_text())
@@ -63,6 +72,7 @@ def scan(root,folder,audio,key='Music'):
             tmp=cache.with_suffix('.tmp')
             tmp.write_text(json.dumps(songs))
             tmp.replace(cache)
+        # Keep playlist order and repeated tracks while resolving entries to this library.
         lists=[]
         for start,base,p in sources:
             try:
@@ -83,9 +93,11 @@ def scan(root,folder,audio,key='Music'):
         return dict(songs={k:v[1] for k,v in songs.items()},lists=lists)
 
 def register(app,path,name,profile,audio):
+    """Mount the audio catalog and playlist routes with the app's shared path validation."""
     folder=profile/'playlists/music'
     @app.get('/songs')
     def song_catalog():
+        """Combine the stored catalog snapshot with the latest sort preference."""
         key=section(request.args.get('root','Music'))
         root=path(key)
         order=read_sorts().get(key)
@@ -95,6 +107,7 @@ def register(app,path,name,profile,audio):
 
     @app.post('/songs/sort')
     def save_sort():
+        """Validate and atomically replace the per-library sort settings."""
         if not request.content_length or request.content_length>1024:abort(413)
         data=request.get_json(silent=True)
         if not isinstance(data,dict) or not valid_sort(data.get('sort')):abort(400)
@@ -117,6 +130,10 @@ def register(app,path,name,profile,audio):
 
     @app.post('/playlists')
     def create_playlist():
+        """Write a new M3U8 in the selected library and invalidate its cached catalog.
+
+        Link the completed temporary file into place so duplicate names cannot overwrite an existing playlist.
+        """
         if not request.content_length or request.content_length>4000000:abort(413)
         data=request.json
         if not isinstance(data,dict) or not isinstance(data.get('title'),str):abort(400)

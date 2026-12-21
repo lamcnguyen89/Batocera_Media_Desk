@@ -1,3 +1,4 @@
+"""Exercise audiobook playlists and check the main browser script syntax."""
 import sys
 from pathlib import Path
 
@@ -34,6 +35,7 @@ with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
  assert (app.songs.CONFIG_DIR/'book-tags.json').is_file()
  assert not any(l['title']=='Chapters' for l in c.get('/songs').json['lists'])
  print('Books passed')
+# Use Batocera's JavaScriptCore library for a syntax check without starting a browser.
 from ctypes import *
 lib=CDLL('libjavascriptcoregtk-4.1.so')
 p=c_void_p

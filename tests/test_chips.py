@@ -1,4 +1,4 @@
-"""Run with python3 tests/test_chips.py from the Media Desk directory."""
+"""Exercise chiptune indexing, playlist state, WAV streaming and simulated Kodi playback."""
 import sys
 from pathlib import Path
 
@@ -16,6 +16,7 @@ def test():
         chip.DB=tmp/'test.db'
         chip.CACHE=tmp/'cache'
         chip.KODI_STAGE=tmp/'stage'
+        # Use one real module to cover the decoder without touching the production catalog.
         sample=next(Path('/userdata/music').rglob('*.xm'))
         root=tmp/'library'
         root.mkdir()

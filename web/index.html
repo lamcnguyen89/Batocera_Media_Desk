@@ -1,6 +1,7 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Media Desk</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ project_title }}</title>
 <link rel="icon" href="/static/favicon.ico">
 <style>
+/* Shared appearance for the library, file manager and both playback docks. */
 :root{
   color-scheme:dark;
   --page:#110a1e;
@@ -30,8 +31,9 @@ body::before{
 }
 main,footer>div{max-width:1080px;margin:auto;padding:20px}
 main{padding-bottom:240px}
-header,nav,.row,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header{justify-content:space-between}
+nav,.row,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+header #exit{justify-self:end}
 header strong{display:flex;align-items:center;gap:10px;letter-spacing:2px;color:var(--accent);font-size:14px}
 button,input,a,select{border:1px solid var(--control-border);background:var(--control);border-radius:10px;color:inherit;padding:11px;font:inherit;min-width:0}
 button,a,select{cursor:pointer;text-decoration:none;font-size:14px}
@@ -66,6 +68,12 @@ input[type=range]{padding:0;flex:1;width:90px}
 #login input{width:100%;margin:8px 0}
 #notice{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:var(--accent-hover);color:var(--on-accent);border-radius:10px;padding:12px;z-index:3}
 #notice:empty,[hidden]{display:none!important}
+#uploadCard{grid-column:1/-1;justify-self:end;width:min(100%,360px);border:1px solid var(--control-border);border-radius:14px;padding:16px;background:var(--panel);overflow-wrap:anywhere}
+#uploadCard h2{margin:0 0 10px;font-size:18px}
+#uploadCard progress{display:block;width:100%;height:12px;margin:12px 0 8px}
+#uploadMetrics{justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px}
+#uploadStatus{margin:14px 0 0}
+#uploadClose{margin-top:14px}
 #tools{overflow-wrap:anywhere}
 #more{margin-top:15px}
 
@@ -91,6 +99,7 @@ input[type=range]{padding:0;flex:1;width:90px}
 #createList:hover{background:var(--accent-hover)}
 @media(max-width:760px){.track,.headings{grid-template-columns:20px minmax(0,1fr);gap:7px;font-size:13px}.track-fields{gap:7px}.headings button{padding:7px;font-size:13px}#createList{margin-left:0}}
 </style><link rel="stylesheet" href="/static/chips.css">
+<!-- Shared control icons inherit the active player's button color. -->
 <svg class="player-symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
   <symbol id="icon-shuffle" viewBox="0 0 24 24">
     <path d="m18 3 3 3-3 3m0 6 3 3-3 3M3 6h2c2 0 3 1 4 2.5m6 7c1 1.5 2 2.5 4 2.5h2M3 18h2c3 0 4.5-3 7-6s4-6 7-6h2"/>
@@ -102,7 +111,15 @@ input[type=range]{padding:0;flex:1;width:90px}
     <path d="M11 5 6 9H3v6h3l5 4zm5 4 5 6m0-6-5 6"/>
   </symbol>
 </svg>
-<main><header><strong><img src="/static/favicon.ico" width="32" height="32" alt="">MEDIA DESK</strong><button id="exit" hidden>Sign out</button></header>
+<main><header><strong><img src="/static/favicon.ico" width="32" height="32" alt="">{{ project_title }}</strong><button id="exit" hidden>Sign out</button>
+<section id="uploadCard" aria-labelledby="uploadHeading" hidden>
+<h2 id="uploadHeading">File upload</h2>
+<b id="uploadName"></b>
+<progress id="uploadProgress" max="100" value="0" aria-label="Current file upload progress"></progress>
+<div id="uploadMetrics" class="bar"><span id="uploadBytes"></span><span id="uploadSpeed"></span></div>
+<p id="uploadStatus" role="status"></p>
+<button type="button" id="uploadClose" hidden>Dismiss</button>
+</section></header>
 <form id="login" hidden><h1>Welcome back</h1><p>Enter your password.</p><input type=password required id="pass" autocomplete=current-password placeholder="Password"><button class=active>Continue</button></form>
 <section hidden id="desk"><nav id="tabs"></nav><h1 id="heading"></h1><div id="tools" class=bar></div><section id="chips" hidden>
 <nav id="chNav" aria-label="Chiptune library"></nav>
@@ -147,29 +164,44 @@ input[type=range]{padding:0;flex:1;width:90px}
 <div class=bar id="timeline"><small id="elapsed"></small><input aria-label="Seek" id="seek" type=range step=.1><small id="total"></small></div>
 <div class=bar id="buttons"></div></div></footer><div id="notice" role=status></div>
 <script src="/static/chips.js"></script><script>
+// Page controller for navigation, audio catalogs, file operations and Kodi status.
 const $=id=>document.getElementById(id), tabs=['Music','Audiobooks','Movies','Batocera']
 let tab='Music',root='Music',dir='',trash=false,items=[],limit=60,playerId,timer,version=0,playlist=false
+// Show a temporary notice above the active view and restart its dismissal timer.
 function notice(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>noticeClear(),4200)}
+// Clear the current notice so the status element collapses.
 function noticeClear(){$('notice').textContent=''}
 window.onunhandledrejection=e=>notice(e.reason.message)
+// Use GET for reads and POST for changes. The X-Desk header identifies same-app POST requests.
 async function api(url,body,options={}){
  let r=await fetch('/'+url,body===undefined?options:{...options,method:'POST',headers:{'X-Desk':'1','Content-Type':body instanceof File?'application/octet-stream':'application/json'},body:body instanceof File?body:JSON.stringify(body)})
- if(!r.ok){if(r.status===401&&url!=='login'){if(!$('desk').hidden)location.reload();return null}
+ if(!r.ok){if(r.status===401&&url!=='login'){
+   if(!$('desk').hidden){
+     if($('uploadCard').hidden)location.reload()
+     else if(url!=='status')throw Error('Your session expired. Sign in and try again.')
+   }
+   return null
+ }
  throw Error(({401:'Incorrect code or password',422:'Unable to render this track. Try another file or rescan.',503:'Start Kodi on Batocera first.',409:'Name already exists or parent folder is missing',413:'Insufficient space or file too large',429:'Try again in a minute',403:'Access denied',400:'Invalid name or unsupported item'})[r.status]||'Request failed. Check Kodi and the file path.')}
  return r.json()
 }
+// Build interface elements with textContent so catalog labels are treated as text.
 function add(parent,tag,text,fn){let el=document.createElement(tag);el.textContent=text;if(fn)el.onclick=fn;parent.append(el);return el}
+// Add a standard button and bind its action.
 function button(parent,text,fn){return add(parent,'button',text,fn)}
+// Keep icon-only buttons named in tooltips and for assistive technology.
 function labelPlayerControl(control,label){
  control.title=label
  control.setAttribute('aria-label',label)
 }
+// Create a compact footer button with a visible text symbol.
 function playerButton(parent,symbol,label,fn){
  const control=button(parent,symbol,fn)
  control.className='player-icon'
  labelPlayerControl(control,label)
  return control
 }
+// Attach one of the page's reusable SVG symbols to a named footer button.
 function playerIconButton(parent,icon,label,fn){
  const control=playerButton(parent,'',label,fn)
  const namespace='http://www.w3.org/2000/svg'
@@ -185,8 +217,115 @@ function playerIconButton(parent,icon,label,fn){
 $('login').onsubmit=async e=>{e.preventDefault();await api('login',{password:$('pass').value});location.reload()}
 $('exit').onclick=async()=>{await api('logout',{});location.reload()}
 const join=(a,b)=>a?a+'/'+b:b
+// Encode a file-manager operation, root and relative path into query parameters.
 function fileURL(op,path,extra={}){return 'files?'+new URLSearchParams({root,op,path,...extra})}
+// Apply a file-manager mutation and refresh the current view after it succeeds.
 async function change(op,path,extra={},body={}){await api(fileURL(op,path,extra),body);await load()}
+
+function formatBytes(bytes){
+ const units=['B','KiB','MiB','GiB','TiB']
+ let unit=0
+ while(bytes>=1024&&unit<units.length-1){bytes/=1024;unit++}
+ return bytes.toFixed(unit===0?0:1)+' '+units[unit]
+}
+
+// Track the request body separately from the server's confirmation that it saved the file.
+function uploadFile(url,file){
+ const request=new XMLHttpRequest()
+ request.open('POST','/'+url)
+ request.setRequestHeader('X-Desk','1')
+ request.setRequestHeader('Content-Type','application/octet-stream')
+
+ const progress=$('uploadProgress'), speed=$('uploadSpeed'), status=$('uploadStatus')
+ const total=formatBytes(file.size)
+ let sent=0, lastSent=0, lastSample=performance.now()
+ function showProgress(bytes,complete=false){
+   sent=bytes
+   const percent=complete?100:file.size?Math.floor(100*sent/file.size):0
+   progress.value=percent
+   $('uploadBytes').textContent=percent+'% · '+formatBytes(sent)+' / '+total
+ }
+ showProgress(0)
+ speed.textContent='0 B/s'
+ request.upload.onprogress=e=>showProgress(e.loaded)
+ const speedTimer=setInterval(()=>{
+   const now=performance.now()
+   speed.textContent=formatBytes((sent-lastSent)*1000/(now-lastSample))+'/s'
+   lastSent=sent
+   lastSample=now
+ },1000)
+ request.upload.onload=()=>{
+   showProgress(file.size,true)
+   clearInterval(speedTimer)
+   speed.textContent=''
+   status.textContent='Waiting for server confirmation…'
+ }
+
+ return new Promise((resolve,reject)=>{
+   request.onload=()=>{
+     if(request.status>=200&&request.status<300){
+       showProgress(file.size,true)
+       resolve()
+       return
+     }
+     const errors={
+       400:'The server rejected the file or its name.',
+       401:'Your session expired. Sign in and try again.',
+       403:'Access denied.',
+       409:'A file with that name already exists or the destination folder changed.',
+       413:'The file is too large or the server is low on disk space.'
+     }
+     reject(Error(errors[request.status]||'The server returned HTTP '+request.status+'.'))
+   }
+   request.onerror=()=>reject(Error('The connection was interrupted. Check the folder before retrying.'))
+   request.onabort=()=>reject(Error('The upload was interrupted.'))
+   request.send(file)
+ }).finally(()=>{
+   clearInterval(speedTimer)
+   speed.textContent=''
+ })
+}
+
+let uploadInProgress=false
+async function uploadFiles(files){
+ const card=$('uploadCard'), close=$('uploadClose'), status=$('uploadStatus')
+ if(!files.length||uploadInProgress)return
+ const folderURL=fileURL('list',dir)
+ const uploads=files.map(file=>({file,url:fileURL('upload',dir,{name:file.name})}))
+ uploadInProgress=true
+ if($('uploadButton'))$('uploadButton').disabled=true
+ close.hidden=true
+ card.hidden=false
+ let completed=0
+ try{
+   for(const {file,url} of uploads){
+     $('uploadName').textContent=file.name
+     status.textContent='Uploading file '+(completed+1)+' of '+files.length+'…'
+     await uploadFile(url,file)
+     completed++
+   }
+   status.textContent=completed===1?'Upload complete.':completed+' files uploaded.'
+ }catch(error){
+   status.textContent='Upload failed. '+error.message
+   if(files.length>1)status.textContent+=' '+completed+' of '+files.length+' files uploaded.'
+ }finally{
+   uploadInProgress=false
+   if($('uploadButton'))$('uploadButton').disabled=false
+   close.hidden=false
+ }
+ if(completed&&$('uploadButton')&&fileURL('list',dir)===folderURL){
+   // Update the current listing in place if the user is still viewing the upload destination.
+   const seq=++version
+   const data=await api(folderURL,{})
+   if(seq===version&&data){items=data;render()}
+ }
+}
+$('uploadClose').onclick=()=>{
+ $('uploadCard').hidden=true
+ const next=$('uploadButton')||$('tabs').querySelector('.active')
+ next?.focus()
+}
+
 let mode='Songs',source='',catalog={songs:{},lists:[]},sorts=[],chosen=new Set(),sortWrites=Promise.resolve()
 const fields=['Name','Artist','Album'],collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'})
 const sortFields=['name','artist','album']
@@ -195,9 +334,11 @@ const books=()=>tab==='Audiobooks'
 const selections={Music:chosen,Audiobooks:new Set()}
 let displayed=[],loadingAudio=false,trackWindow,trackFrame=0
 let playingTrack=null,pendingTrack=null
+// Switch between the audio list and playlists, resetting the view's transient search.
 function musicView(view,id=''){
  mode=view;source=id;sorts=[];$('query').value='';window.scrollTo(0,0);load()
 }
+// Apply column ordering immediately and serialize writes to the saved library preference.
 function changeSort(order){
  sorts=order
  if(mode==='Songs'){
@@ -206,11 +347,13 @@ function changeSort(order){
  }
  musicRender(true)
 }
+// Update playlist-creation controls after the selected tracks change.
 function selection(){
  if(!$('createList'))return
  $('createList').textContent=chosen.size?'Create playlist ('+chosen.size+')':'+ New playlist'
  $('clearList').hidden=!chosen.size
 }
+// Create an M3U playlist from selected tracks and open it after saving.
 async function saveSongs(){
  if(!chosen.size){notice('Check files to include, then choose Create playlist.');return}
  let title=prompt('Playlist name')
@@ -223,6 +366,7 @@ async function saveSongs(){
  chosen.clear();notice('Playlist saved in '+section)
  if(audioTab())musicView('Playlists',result.source)
 }
+// Fetch the audio catalog and build the toolbar for tracks or playlists. The sequence check discards replies for abandoned views.
 async function musicLoad(seq,t,refresh){
  loadingAudio=true
  for(let v of ['Songs','Playlists'])button(t,books()&&v==='Songs'?'All files':v,()=>musicView(v)).className=mode===v?'active':''
@@ -249,6 +393,7 @@ async function musicLoad(seq,t,refresh){
  }
  musicRender()
 }
+// Sort and filter the current list, or display playlist cards when browsing the playlist collection.
 function musicRender(resetScroll=false){
  if(loadingAudio)return
  const unit=books()?'files':'songs'
@@ -299,6 +444,7 @@ function musicRender(resetScroll=false){
  updateTrackSelection()
  paintTracks()
 }
+// Synchronize the select-all control and the selected state of mounted rows.
 function updateTrackSelection(){
  selection()
  if(!trackWindow)return
@@ -308,6 +454,7 @@ function updateTrackSelection(){
  check.indeterminate=!check.checked&&tracks.some(k=>chosen.has(k))
  for(const [i,row] of mounted)row.firstChild.checked=chosen.has(tracks[i])
 }
+// Build one audio row and pass the full visible order and clicked position to the playback API.
 function trackRow(key,tracks,position){
  const section=tab, metadata=catalog.songs[key], row=document.createElement('div')
  row.className='track'
@@ -336,15 +483,18 @@ function trackRow(key,tracks,position){
  if(books())add(play.firstChild,'small',key)
  return row
 }
+// Match a row to the playing track using the library root and relative path.
 function isPlayingRow(row){
  return playingTrack?.root===row.dataset.root&&playingTrack?.path===row.dataset.path
 }
+// Update visible rows while retaining the track identity for rows mounted later.
 function highlightTrack(track){
  playingTrack=track
  for(const row of trackWindow?.mounted.values()??[]){
    if(row.dataset.root)row.classList.toggle('playing',isPlayingRow(row))
  }
 }
+// Create a scroll surface the full height of the list for both regular audio and chiptunes.
 function showTrackList(parent,tracks,renderRow){
  const list=add(parent,'div','');list.className='track-window'
  const height=parseFloat(getComputedStyle(list).getPropertyValue('--track-height'))
@@ -352,6 +502,7 @@ function showTrackList(parent,tracks,renderRow){
  list.addEventListener('focusout',scheduleTracks)
  trackWindow={list,tracks,height,renderRow,mounted:new Map()}
 }
+// Render the viewport and nearby rows, keeping a focused row mounted during scrolling.
 function paintTracks(){
  if(!trackWindow)return
  const {list,tracks,height,renderRow,mounted}=trackWindow
@@ -374,6 +525,7 @@ function paintTracks(){
    before=row
  }
 }
+// Coalesce scroll and resize events into one row update per animation frame.
 function scheduleTracks(){
  if(!trackWindow||trackFrame)return
  trackFrame=requestAnimationFrame(()=>{trackFrame=0;paintTracks()})
@@ -382,11 +534,14 @@ window.addEventListener('scroll',scheduleTracks,{passive:true})
 window.addEventListener('resize',scheduleTracks)
 
 const folderNames={ROMs:'ROMs',BatoceraMusic:'Music',BIOS:'BIOS',Music:'Kodi Music',Audiobooks:'Kodi Audiobooks',Movies:'Kodi Movies'}
+// Change the active Batocera file-manager root and clear folder navigation state.
 function switchFolder(key){chipFiles=false;root=key;dir='';trash=false;$('query').value='';load()}
+// Reset view-specific state and load the requested top-level section.
 function openTab(t){tab=t;
  if(audioTab()){chosen=selections[t];mode='Songs';source='';sorts=[]}
  root=t==='Batocera'?'ROMs':t;dir='';trash=false;playlist=false;$('query').value='';load()}
 let chipFiles=false
+// Route the active view to the audio catalog, Chiptunes, Movies or the Batocera file manager.
 async function load(refresh=false){
  const seq=++version,t=$('tools'),files=tab==='Batocera'
  trackWindow=null
@@ -415,8 +570,14 @@ async function load(refresh=false){
  if(!trash){
  button(t,'New folder',()=>{let name=prompt('Folder name');if(name)change('mkdir',dir,{name})})
  let input=add(t,'input','');input.type='file';input.hidden=true;input.multiple=true
- button(t,'Upload',()=>input.click())
- input.onchange=async()=>{let target=fileURL('upload',dir);for(let f of input.files){notice('Uploading '+f.name);await api(target+'&name='+encodeURIComponent(f.name),f)}notice('Upload complete');load()}
+ const uploadButton=button(t,'Upload',()=>input.click())
+ uploadButton.id='uploadButton'
+ uploadButton.disabled=uploadInProgress
+ input.onchange=()=>{
+   const files=Array.from(input.files)
+   input.value=''
+   uploadFiles(files)
+ }
  if(dir)button(t,'↑ Up',()=>{dir=dir.split('/').slice(0,-1).join('/');$('query').value='';load()})
  add(t,'small','/'+dir)
  }}else if(tab!=='Movies'){
@@ -429,6 +590,7 @@ async function load(refresh=false){
  if(seq!==version)return
  items=data;render()
 }
+// Render filtered file-manager or Movie rows, with the current display limit.
 function render(){
  if(audioTab())return musicRender()
  let files=tab==='Batocera',q=$('query').value.toLowerCase().trim().split(/\s+/)
@@ -452,6 +614,7 @@ function render(){
 $('more').onclick=()=>{limit+=60;render()}
 $('query').oninput=()=>{if(audioTab())musicRender(true);else{limit=60;render()}}
 let shufflePending=false
+// Toggle the shared Kodi shuffle setting and start a random track when no regular audio is playing.
 async function toggleShuffle(enabled){
  if(shufflePending)return
  const root=tab,tracks=audioTab()?trackWindow?.tracks:null
@@ -463,6 +626,7 @@ async function toggleShuffle(enabled){
    }else await pollKodi()
  }finally{shufflePending=false}
 }
+// Send a player command and schedule a status refresh after it completes.
 async function control(op,extra={}){
  if(op==='Stop'&&Chiptunes.stopKodi())return
  await api('control',{op,id:playerId,...extra})
@@ -471,6 +635,7 @@ async function control(op,extra={}){
 }
 const clock=t=>[t.hours,t.minutes,t.seconds].map(v=>String(v).padStart(2,'0')).join(':')
 let dragging=false,kodiPoll=0,latestKodiPoll=0
+// Refresh the transport, shuffle state and current-track highlight. Discard out-of-order status replies.
 async function pollKodi(){
  const chipCycle=Chiptunes.playbackCycle(),seq=++kodiPoll
  let s=await api('status');if(!s||seq<latestKodiPoll)return

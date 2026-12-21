@@ -3,6 +3,7 @@ import ctypes as c,sys,wave
 lib=c.CDLL('./libmusic68.so')
 lib.sc68_create.restype=c.c_void_p
 if lib.sc68_init(None):sys.exit(1)
+# Look up SC68 replay data in the decoder directory used by the parent process.
 lib.sc68_cntl(None,32,b'share-path',b'.')
 m=c.c_void_p(lib.sc68_create(None))
 if not m or lib.sc68_load_uri(m,sys.argv[1].encode()):sys.exit(2)
@@ -17,6 +18,6 @@ with wave.open(sys.argv[2],'wb') as w:
         status=lib.sc68_process(m,buf,c.byref(n))
         if status<0:sys.exit(5)
         if n.value>0:w.writeframesraw(buf.raw[:n.value*4])
-        if status & 12:break
+        if status & 12:break  # The track or its playback sequence has ended.
 lib.sc68_destroy(m)
 lib.sc68_shutdown()

@@ -1,11 +1,14 @@
 # Batocera_Media_Desk
-Flask WebUI for handling Batocera functions through a web browser
+A Flask web interface for browsing Batocera media, managing playlists and playing music, audiobooks, movies and chiptunes through Kodi. Chiptunes can also play directly in the browser.
+
+See [Code flow](documents/code_flow.md) for the application lifecycle, browser routes, storage and Batocera/Kodi integration. See [Chiptunes](documents/CHiPTUNES.md) for decoder and playback details.
 
 ## Project layout
 
 - `web/app.py` starts Flask. The Batocera service runs this file from the installed project.
 - `web/index.html` and `web/static/` contain the interface served at `/` and `/static/`.
 - `media_engine/` contains `chip.py`, `songs.py`, `kodi.py`, the native decoders and their source archives.
+- `db/` holds the SQLite library snapshots and chiptune index.
 - `config/` stores local settings, audio tag caches, and the rendered chiptune cache.
 - `logs/server.log` receives Media Desk service output.
 - `file_manager/` is reserved for future work.
@@ -13,11 +16,23 @@ Flask WebUI for handling Batocera functions through a web browser
 - `services/MediaDesk` is the Batocera launcher.
 - `scripts/install_media_desk.sh` installs the launcher in `/userdata/system/services/`.
 
-After deploying the app to `/userdata/system/media-desk` with the layout above, run `./scripts/install_media_desk.sh` to install or update the service launcher. Then enable it with `batocera-services enable MediaDesk`.
+## Run on Batocera
+
+The launcher expects the project at `/userdata/system/media-desk-repo`. If you install it elsewhere, update `project_dir` in `services/MediaDesk` before installing the launcher. Configure `.env` and run these commands from the project root.
+
+```bash
+./scripts/install_media_desk.sh
+batocera-services enable MediaDesk
+batocera-services start MediaDesk
+```
+
+Use `batocera-services restart MediaDesk` to restart a running service and check `logs/server.log` if startup fails. Kodi playback uses Kodi’s web server and its configured media sources.
 
 ## Configuration
 
 Copy `.env.example` to `.env` in the project root and edit values for your installation. The app reads it on startup, and process environment variables take precedence. Use quotes around paths with spaces. Restart Media Desk after changing the file.
+
+Set `Project_Title="Media Desk"` in `.env` to customize the browser tab title and page header. The default title is Media Desk.
 
 Set `MEDIA_DESK_PASSWORD` in your local `.env` to require sign-in. For example, `MEDIA_DESK_PASSWORD='your chosen password'`. Leave it blank to open Media Desk directly from an allowed network.
 
@@ -28,6 +43,8 @@ Music, Audiobooks and Movies are indexed on first use and load from `db/media-li
 Sorting the Music or Audiobooks library saves its column order and direction to `config/song-sorting.json`. Each library has its own preference, shared by browsers using the same Media Desk installation.
 
 The main player's Shuffle button stays on until you toggle it off. Media Desk saves the setting in `config/audio-shuffle.json`.
+
+## Tests
 
 Run the tests from the project root on Batocera, each in its own Python process. They use the device's media libraries and expect Kodi to be running.
 

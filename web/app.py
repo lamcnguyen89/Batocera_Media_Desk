@@ -1,15 +1,17 @@
+"""HTTPS application for the Media Desk browser, file manager and Kodi player."""
 import json,os,sys,secrets,shutil,tempfile,threading,time,ipaddress
-from contextlib import nullcontext
+from contextlib import nullcontext,suppress
 from dataclasses import dataclass
 from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# Batocera's service can launch this file directly. Load the bundled Python dependencies.
 os.chdir(PROJECT_ROOT)
 sys.path[:0] = [str(PROJECT_ROOT / 'vendor'), str(PROJECT_ROOT)]
-from flask import Flask,request,session,abort,send_file,jsonify
+from flask import Flask,request,session,abort,send_file,jsonify,render_template
 from werkzeug.security import generate_password_hash,check_password_hash
 from media_engine import CONFIG_DIR,catalog,settings
 from media_engine.kodi import playlist_batches,rpc,profile
-app=Flask(__name__)
+app=Flask(__name__,template_folder='.')
 app.config.update(SECRET_KEY=secrets.token_bytes(32),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_SAMESITE='Strict',PERMANENT_SESSION_LIFETIME=86400)
 roots=dict(
     Music=settings.path('MEDIA_DESK_MUSIC_DIR','/userdata/kodi/music/Music'),
@@ -20,9 +22,12 @@ roots=dict(
     BIOS=settings.path('MEDIA_DESK_BIOS_DIR','/userdata/bios'),
 )
 public_url=settings.public_url()
+project_title=settings.get('Project_Title','Media Desk').strip() or 'Media Desk'
 allowed_networks=tuple(ipaddress.ip_network(network.strip()) for network in
                        settings.get('MEDIA_DESK_ALLOWED_NETWORKS','192.168.1.0/24,127.0.0.1/32').split(','))
+# Keep file mutations and Kodi queue changes independent of one another.
 lock=threading.RLock()
+upload_lock=threading.Lock()
 playback_lock=threading.Lock()
 audio_queue=None
 shuffle_file=CONFIG_DIR/'audio-shuffle.json'
@@ -36,6 +41,10 @@ del configured_password
 attempts={}
 @app.before_request
 def guard():
+    """Check the configured network before session or route handling.
+
+    Only the sign-in page and its assets need to be available without a session.
+    """
     try:
         address=ipaddress.ip_address(request.remote_addr)
     except ValueError:
@@ -48,17 +57,23 @@ def guard():
         abort(401)
 @app.after_request
 def headers(r):
+    """Set the common browser response policy. Give downloads a separate sandbox policy."""
     r.headers.update({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"})
     if request.path=='/download': r.headers['Content-Security-Policy']="sandbox; default-src 'none'"
     return r
 @app.get('/')
 def index():
-    response=send_file('index.html')
+    """Render the browser app with the configured title and optional canonical URL."""
+    response=app.make_response(render_template('index.html',project_title=project_title))
     if public_url:
         response.headers['Link']=f'<{public_url}>; rel="canonical"'
     return response
 @app.post('/login')
 def login():
+    """Verify the configured password and issue a browser session on success.
+
+    The rolling per-address counter limits failed or malformed sign-in attempts.
+    """
     if env_password_hash is None:abort(404)
     with lock:
         ip=request.remote_addr
@@ -77,13 +92,19 @@ def login():
         return {}
 @app.post('/logout')
 def logout():
+    """Clear the browser session when password sign-in is enabled."""
     if env_password_hash is None:abort(404)
     session.clear()
     return {}
 def name(s):
+    """Validate one path component before using it for a file-manager operation."""
     if not s or s.startswith('.') or any(c in s for c in '/\\\r\n\0') or len(s.encode())>255:abort(400)
     return s
 def path(key,rel=''):
+    """Translate a named media root and relative path into a local filesystem path.
+
+    Check each component so the same path rules apply to browsing, downloads and playback.
+    """
     if key not in roots:abort(400)
     p=roots[key]
     if p.is_symlink() or p.resolve()!=p:abort(403)
@@ -93,40 +114,79 @@ def path(key,rel=''):
     return p
 @app.get('/download')
 def download():
+    """Send a checked file as an attachment through the browser download endpoint."""
     p=path(request.args['root'],request.args['path'])
     if not p.is_file():abort(404)
     return send_file(p,as_attachment=True,mimetype='application/octet-stream')
+
+def save_upload(key,root,rel,filename,updates_catalog):
+    """Stage the transfer in the destination directory and publish it under the mutation locks."""
+    length=request.content_length
+    with lock:
+        p=path(key,rel)
+        dest=p/filename
+        if not p.is_dir() or dest.exists() or dest.is_symlink():abort(409)
+        if length is None or length+100000000>shutil.disk_usage(root).free:abort(413)
+        directory=os.open(p,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        # The directory descriptor keeps cleanup valid even if the folder is moved during the upload.
+        tmp='.upload-'+secrets.token_hex(12)
+        fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o666,dir_fd=directory)
+        try:
+            with os.fdopen(fd,'wb') as f:
+                shutil.copyfileobj(request.stream,f,1024*1024)
+                if f.tell()!=length:abort(400)
+            with lock, (catalog.lock if updates_catalog else nullcontext()):
+                p=path(key,rel)
+                try:
+                    current=p.stat()
+                except (FileNotFoundError,NotADirectoryError):
+                    abort(409)
+                if not os.path.samestat(current,os.fstat(directory)):abort(409)
+                dest=p/filename
+                if dest.exists() or dest.is_symlink():abort(409)
+                if updates_catalog:catalog.invalidate(key)
+                try:
+                    os.link(tmp,filename,src_dir_fd=directory,dst_dir_fd=directory,follow_symlinks=False)
+                except FileExistsError:
+                    abort(409)
+        finally:
+            with suppress(FileNotFoundError):os.unlink(tmp,dir_fd=directory)
+    finally:os.close(directory)
+
 @app.post('/files')
 def files():
+    """Dispatch directory browsing, uploads, renames and reversible deletion.
+
+    Hold the catalog lock during library mutations so a concurrent scan cannot cache a partial change.
+    """
     key=request.args['root']
     root=path(key)
     op=request.args['op']
+    rel=request.args.get('path','')
     updates_catalog=key in ('Music','Audiobooks','Movies') and op in ('upload','mkdir','rename','delete','restore')
+    if op=='upload':
+        # Serialize disk-space checks and uploads without blocking other app operations.
+        with upload_lock:
+            save_upload(key,root,rel,name(request.args['name']),updates_catalog)
+        if key=='BatoceraMusic':refresh_chips()
+        return {}
     with lock, (catalog.lock if updates_catalog else nullcontext()):
-        p=path(key,request.args.get('path',''))
+        p=path(key,rel)
         if op=='list':
             return jsonify(sorted([[x.name,x.is_dir(),x.stat().st_size] for x in p.iterdir() if not x.name.startswith('.') and not x.is_symlink() and (x.is_dir() or x.is_file())],key=lambda x:(not x[1],x[0].casefold())))
         if op=='trash':
             t=root/'.desk-trash'
             if t.is_symlink():abort(403)
             return jsonify([[x.name,(x/'origin').read_text()] for x in sorted(t.glob('*'),reverse=True) if not x.is_symlink() and (x/'data').exists() and not (x/'origin').is_symlink()])
-        if op in ('upload','mkdir','rename'):
+        if op in ('mkdir','rename'):
             dest=(p.parent if op=='rename' else p)/name(request.args['name'])
             if dest.exists() or dest.is_symlink():abort(409)
         if updates_catalog:catalog.invalidate(key)
-        if op=='upload':
-            if request.content_length is None or request.content_length+100000000>shutil.disk_usage(root).free:abort(413)
-            tmp=p/('.upload-'+secrets.token_hex(12))
-            with tmp.open('xb') as f:
-                try:
-                    shutil.copyfileobj(request.stream,f,1024*1024)
-                    if f.tell()!=request.content_length:abort(400)
-                    f.flush()
-                    os.link(tmp,dest)
-                finally:tmp.unlink(missing_ok=True)
-        elif op=='mkdir':dest.mkdir()
+        if op=='mkdir':dest.mkdir()
         elif op=='rename' and p!=root:p.rename(dest)
         elif op=='delete' and p!=root:
+            # Store the original relative path beside the data for later restoration.
             t=root/'.desk-trash'
             if t.is_symlink():abort(403)
             box=t/(str(time.time_ns())+secrets.token_hex(4))
@@ -148,6 +208,7 @@ audio={'.mp3','.aa','.m4a','.m4b','.ogg','.wav','.flac','.aac','.opus'}
 video={'.mp4','.mkv','.avi','.mov','.m4v','.webm','.ts','.mpg','.wmv'}
 @app.get('/library')
 def library():
+    """Serve the filesystem-based catalog used by Movies and by older library callers."""
     key=request.args['root']
     if key not in ('Music','Audiobooks','Movies'):abort(400)
     root=path(key)
@@ -155,6 +216,7 @@ def library():
                                 refresh=request.args.get('refresh')=='1'))
 
 def scan_library(key,root):
+    """Build catalog rows and retain any legacy M3U labels and ordering for audio callers."""
     result={}
     filename=key+'_Playlist.m3u8'
     playlist=root/filename
@@ -179,6 +241,10 @@ def scan_library(key,root):
     return rows
 @app.get('/status')
 def status():
+    """Combine Kodi application and player state for the browser transport controls.
+
+    Expose library-relative paths or staged chiptune names so the UI can identify the current track.
+    """
     try:
         state=rpc('Application.GetProperties',properties=['volume','muted'])
         players=rpc('Player.GetActivePlayers')
@@ -207,12 +273,17 @@ def status():
 
 @dataclass
 class AudioQueue:
+    """Track the logical audio list, the loaded window's starting index and its next unloaded index."""
     items: list
     offset: int
     loaded: int
     started_shuffled: bool=False
 
 def queue_is_current(queue):
+    """Check whether Kodi still holds the expected playlist before a worker appends tracks.
+
+    With shuffle enabled, the first entry can be any item in the loaded window.
+    """
     current=rpc('Playlist.GetItems',playlistid=0,properties=['file'],limits=dict(start=0,end=1))
     first=current.get('items') or []
     if current['limits']['total']!=queue.loaded-queue.offset or not first:return False
@@ -222,6 +293,10 @@ def queue_is_current(queue):
     return item==queue.items[queue.offset]['file']
 
 def fill_audio_queue(queue):
+    """Append the rest of a Music or Audiobooks queue in bounded batches after playback starts.
+
+    Check queue ownership before every write so a superseded worker cannot append to a newer list.
+    """
     global audio_queue
     while True:
         with playback_lock:
@@ -247,6 +322,7 @@ def fill_audio_queue(queue):
         time.sleep(0.05)
 
 def start_queue_worker(queue):
+    """Start a background worker for this queue. The queue object identifies its generation."""
     threading.Thread(target=fill_audio_queue,args=(queue,),daemon=True,name='kodi-audio-queue').start()
 
 def start_audio_queue(items,position):
@@ -259,6 +335,7 @@ def start_audio_queue(items,position):
         position=offset=0
         loaded=1
     else:
+        # A small window lets the selected track start while the rest is added in the background.
         offset=max(0,position-8)
         loaded=min(len(items),position+9)
     rpc('Playlist.Clear',playlistid=0)
@@ -271,6 +348,10 @@ def start_audio_queue(items,position):
         start_queue_worker(queue)
 
 def play_audio_list(data):
+    """Validate an ordered browser list and translate its selected index into Kodi's playable list.
+
+    Files missing from an older catalog snapshot are skipped unless the user selected that file.
+    """
     key=data.get('root')
     tracks=data.get('tracks')
     position=data.get('position')
@@ -293,6 +374,10 @@ def play_audio_list(data):
         start_audio_queue(items,start)
 
 def set_audio_shuffle(enabled):
+    """Apply shuffle and repeat to the current regular Kodi audio player and persist the preference.
+
+    Restore any omitted prefix to the background queue so it can participate in shuffle.
+    """
     global audio_shuffle
     if type(enabled) is not bool:abort(400)
     with playback_lock:
@@ -329,6 +414,10 @@ def set_audio_shuffle(enabled):
 
 @app.post('/control')
 def control():
+    """Dispatch playback and volume actions. Music and Audiobooks share Kodi's audio playlist.
+
+    The Previous action can rebuild the queue around an earlier track when it reaches the loaded boundary.
+    """
     global audio_queue
     if not request.content_length or request.content_length>8000000:abort(413)
     d=request.json
@@ -373,6 +462,7 @@ def control():
         else:abort(400)
     return {}
 from media_engine import songs
+# Each feature adds routes to the same app and uses its common request guard.
 songs.register(app,path,name,profile,audio)
 from media_engine import chip
 refresh_chips=chip.register(app,path,rpc,startup=__name__=='__main__')
@@ -387,5 +477,5 @@ if __name__=='__main__':
         str(settings.path('MEDIA_DESK_TLS_CERT','cert.pem')),
         str(settings.path('MEDIA_DESK_TLS_KEY','key.pem')),
     )
-    if public_url:print(f'Media Desk URL {public_url}',flush=True)
+    if public_url:print(f'{project_title} URL {public_url}',flush=True)
     server.start()

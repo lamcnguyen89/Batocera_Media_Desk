@@ -22,6 +22,7 @@ state={'busy':False,'error':False,'updated':0}
 
 @contextmanager
 def db():
+    """Open a transaction for the chiptune catalog, mix and play-history tables."""
     con=sqlite3.connect(DB,timeout=10)
     con.row_factory=sqlite3.Row
     try:
@@ -29,6 +30,7 @@ def db():
     finally:con.close()
 
 def init():
+    """Create the render cache and initialize the SQLite schema used by the chiptune routes."""
     CACHE.mkdir(mode=0o700,parents=True,exist_ok=True)
     DB.parent.mkdir(mode=0o700,exist_ok=True)
     with db() as c:
@@ -46,6 +48,10 @@ def init():
         ''')
 
 def run(args,work,timeout=45,data=None):
+    """Run a native decoder with resource limits and its expected working directories.
+
+    When the service runs as root, the child decoder runs under a restricted user.
+    """
     env={'HOME':str(work),'PATH':'/usr/bin:/bin','OMP_NUM_THREADS':'1','LANG':'C','PYTHONUTF8':'1'}
     if 'adplay' in args[0]:env['LD_LIBRARY_PATH']='ad/usr/lib/aarch64-linux-gnu'
     priv=dict(user=65534,group=65534,extra_groups=[]) if os.geteuid()==0 else {}
@@ -55,11 +61,13 @@ def run(args,work,timeout=45,data=None):
 
 @contextmanager
 def workspace():
+    """Create and clean up a temporary decoder workspace with access for the child process."""
     with tempfile.TemporaryDirectory(prefix='desk-audio-') as folder:
         if os.geteuid()==0:os.chown(folder,65534,65534)
         yield Path(folder)
 
 def metadata(paths):
+    """Collect title, author and duration using the available format-specific metadata readers."""
     result={}
     with workspace() as tmp:
         mods=[str(p) for p in paths if p.suffix[1:].lower() in MODULES]
@@ -91,9 +99,14 @@ def metadata(paths):
     return result
 
 def stamp(st):
+    """Build the file fingerprint used to detect changes to indexed tracks and rendered audio."""
     return f'{st.st_size}-{st.st_mtime_ns}'
 
 def scan(root):
+    """Reconcile the chiptune index with the filesystem using relative paths as stable identifiers.
+
+    Extract metadata for changed files and mark missing paths inactive so user history survives a rescan.
+    """
     if not scanning.acquire(False):return
     state.update(busy=True,error=False)
     try:
@@ -140,6 +153,7 @@ def scan(root):
         scanning.release()
 
 def generate(source,fmt,tmp):
+    """Choose a decoder by format and normalize its output to a validated PCM WAV file."""
     src=tmp/('track.'+fmt)
     shutil.copyfile(source,src)
     src.chmod(0o644)
@@ -179,6 +193,10 @@ def generate(source,fmt,tmp):
     return out,round(seconds)
 
 def rendered(row,path):
+    """Verify that the source still matches the index, then open or create its cached WAV.
+
+    Serialize renders and publish complete output atomically so playback cannot read a partial file.
+    """
     src=path('BatoceraMusic',row['path'])
     if not src.is_file() or stamp(src.stat())!=row['stamp']:raise ValueError('Rescan required')
     if src.stat().st_size>64*1024**2:raise ValueError('Input too large')
@@ -234,6 +252,7 @@ def kodi_file(wav):
     return dest
 
 def register(app,path,rpc,startup=False):
+    """Mount the chiptune routes and start the periodic and on-demand index worker."""
     from flask import request,send_file,abort,jsonify
     init()
     pending=threading.Event()
@@ -243,19 +262,23 @@ def register(app,path,rpc,startup=False):
             if not c.execute('SELECT 1 FROM indexed_roots WHERE root=?',(str(source),)).fetchone():
                 pending.set()
     def indexer():
+        """Wait for an explicit scan request or the periodic refresh interval."""
         while True:
             pending.wait(1800)
             pending.clear()
             scan(source)
     def trigger():
+        """Wake the worker so scanning can continue outside the HTTP request."""
         pending.set()
     threading.Thread(target=indexer,daemon=True,name='chip-index').start()
     def row_for(i):
+        """Find an active track by its stable database ID for playback or state changes."""
         with db() as c:row=c.execute('SELECT * FROM tunes WHERE id=? AND active=1',(i,)).fetchone()
         if not row:abort(404)
         return row
     @app.get('/chips')
     def chip_catalog():
+        """Return the active tracks, saved mixes, decoder availability and scan status."""
         with db() as c:
             tracks=[dict(r) for r in c.execute('''SELECT id,path,band,fmt,title,author,seconds,fav,plays,recent,reason
                 FROM tunes LEFT JOIN unavailable USING(id,stamp) WHERE active=1 ORDER BY path COLLATE NOCASE''')]
@@ -265,10 +288,12 @@ def register(app,path,rpc,startup=False):
     def progress():return dict(state,busy=state['busy'] or pending.is_set())
     @app.post('/chips/scan')
     def rescan():
+        """Schedule a filesystem scan and return immediately to the browser."""
         trigger()
         return dict(started=True)
     @app.post('/chips/mix')
     def mix():
+        """Create, update or remove a playlist of ordered chiptune IDs."""
         if not request.content_length or request.content_length>200000:abort(413)
         data=request.json
         if not isinstance(data,dict):abort(400)
@@ -292,6 +317,7 @@ def register(app,path,rpc,startup=False):
         except sqlite3.IntegrityError:abort(409)
     @app.post('/chips/<int:i>/mark')
     def mark(i):
+        """Store a favorite change or record a play for an active tune."""
         row_for(i)
         data=request.json
         with db() as c:
@@ -302,19 +328,23 @@ def register(app,path,rpc,startup=False):
             else:abort(400)
         return {}
     def audiofile(i):
+        """Resolve the cached WAV and translate expected rendering failures into HTTP 422."""
         try:return rendered(row_for(i),path)
         except (ValueError,OSError,wave.Error,EOFError,subprocess.TimeoutExpired):
             log.warning('Cannot render track %d',i,exc_info=True)
             abort(422)
     @app.get('/chips/<int:i>/audio')
     def stream(i):
+        """Serve the WAV to the browser with conditional and range request support."""
         return send_file(audiofile(i),mimetype='audio/wav',conditional=True)
     @app.post('/chips/<int:i>/prepare')
     def prepare(i):
+        """Warm the render cache and return the track duration."""
         wav=audiofile(i)
         return dict(seconds=row_for(i)['seconds'],file=wav.name)
     @app.post('/chips/<int:i>/kodi')
     def play(i):
+        """Stage the rendered WAV in Kodi's music source and open it through JSON-RPC."""
         wav=audiofile(i)
         seconds=row_for(i)['seconds']
         try:

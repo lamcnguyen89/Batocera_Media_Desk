@@ -1,3 +1,4 @@
+// Chiptune collection views and a queue shared by browser and Kodi playback.
 const Chiptunes=(()=>{
 'use strict'
 const el=id=>document.getElementById(id), audio=new Audio()
@@ -14,17 +15,20 @@ let context,analyser,spectrum,raf,prepared=0,manualEnd=-1
 const remote=()=>el('chPlace').value==='kodi'
 const usable=t=>t&&!t.reason&&!unsupported.includes(t.fmt)
 const mix=()=>mixes.find(m=>m.id===mixId)
+// Rebuild a select while preserving its current value when that option still exists.
 const options=(select,entries,value)=>{
  select.replaceChildren()
  for(const [id,label] of entries)select.add(new Option(label,id))
  select.value=value
  if(select.selectedIndex<0)select.selectedIndex=0
 }
+// Add a Chiptunes action with an optional tooltip and accessible name.
 function act(parent,label,fn,hint){
  const b=button(parent,label,fn)
  if(hint){b.title=hint;b.setAttribute('aria-label',hint)}
  return b
 }
+// Switch the Chiptunes panels and visualizer as the browser enters or leaves the view.
 function visible(on){
  active=on
  document.body.classList.toggle('chipping',on)
@@ -34,11 +38,13 @@ function visible(on){
  const back=el('chipBack')
  if(back)back.hidden=on||!now
 }
+// Bind controls once, draw the current view and fetch updated catalog data.
 async function open(){
  if(!el('chSearch').dataset.ready)init()
  draw()
  await refresh()
 }
+// Replace catalog data, reconcile selections and queue IDs, then redraw.
 async function refresh(){
  const seq=++serial
  const data=await api('chips')
@@ -57,6 +63,7 @@ async function refresh(){
  draw()
  progress(data.state)
 }
+// Show scan state and poll it until a final catalog refresh is needed.
 function progress(state){
  clearTimeout(scanTimer)
  el('chRescan').disabled=state.busy
@@ -67,12 +74,14 @@ function progress(state){
    if(next.busy)progress(next);else await refresh()
  },1800)
 }
+// Select a Chiptunes view and reset its local search, filter and default sort.
 function view(v,band='',id=0){
  currentView=v;group=band;mixId=id
  el('chSearch').value='';el('chFormat').value=''
  el('chSort').value=['Queue','Playlists'].includes(v)?'original':v==='Recent'?'recent':'title'
  draw()
 }
+// Apply the selected chiptune ordering while retaining the original order when requested.
 function sortTracks(rows){
  const key=el('chSort').value
  if(key==='original')return rows
@@ -85,6 +94,7 @@ function sortTracks(rows){
    return direction*compare(a[field],b[field])||compare(a.title,b.title)
  })
 }
+// Build the current collection or track view. Queue positions remain tied to the underlying order after filtering.
 function draw(){
  if(!active)return
  const nav=el('chNav'),line=el('chLine'),list=el('chList'),meta=el('chMeta')
@@ -194,12 +204,14 @@ function draw(){
  })
  paintTracks()
 }
+// Save a mix change and reload playlist data from the server.
 async function updateMix(data){
  const res=await api('chips/mix',data)
  await refresh()
  return res.id
 }
 let saving=[]
+// Open the playlist dialog for the selected tracks or current queue.
 function showMix(ids){
  saving=[...ids]
  const picker=el('mixTarget')
@@ -208,6 +220,7 @@ function showMix(ids){
  el('mixMessage').textContent=ids.length+' tracks'
  el('mixDialog').showModal()
 }
+// Queue playable tracks after existing manual additions or at the end when stopped.
 function append(ids){
  const ready=ids.filter(i=>usable(lookup.get(i)))
  if(now&&cursor>=0){
@@ -216,6 +229,7 @@ function append(ids){
  }else order.push(...ready)
  notice(ready.length+' added to queue');updateDock()
 }
+// Remove a queued entry and adjust playback and insertion positions.
 function removeQueued(i){
  if(cursor===i)stop()
  order.splice(i,1)
@@ -223,16 +237,19 @@ function removeQueued(i){
  if(i<=manualEnd)manualEnd--
  draw();updateDock()
 }
+// Randomize an array in place using a Fisher–Yates shuffle.
 function shuffle(a){
  for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
  return a
 }
+// Replace the queue from the selected list and position, preserving the clicked track when shuffling.
 function start(ids,i){
  if(!ids.length||i<0)return
  manualEnd=-1;order=ids.slice()
  if(shuffled){const first=order.splice(i,1)[0];shuffle(order);order.unshift(first);i=0}
  playAt(i)
 }
+// Move through the queue, honoring repeat and skipping entries that are no longer playable.
 function advance(delta=1,auto=false){
  if(!order.length)return
  if(auto&&repeat===2&&usable(lookup.get(order[cursor]))){playAt(cursor);return}
@@ -247,17 +264,20 @@ function advance(delta=1,auto=false){
  }
  cursor=-1;stop()
 }
+// Record one play for the current playback attempt after audio actually starts.
 function mark(){
  if(recorded||!now)return
  recorded=true;now.plays++;now.recent=Math.floor(Date.now()/1000)
  api('chips/'+now.id+'/mark',{played:true})
 }
+// Serialize Kodi commands so a delayed open cannot overtake a later stop.
 function commandKodi(command){
  // A Stop issued while Kodi is opening a track must run after that open.
  const result=kodiCommand.then(command)
  kodiCommand=result.catch(()=>{})
  return result
 }
+// Cancel pending handoffs, release browser audio and stop Kodi only if it still owns this staged track.
 function stop(){
  ++cycle
  commandKodi(async()=>{
@@ -270,11 +290,13 @@ function stop(){
  remoteFile='';remoteSeen=false;busy=playing=false;now=null
  audio.pause();audio.removeAttribute('src');audio.load();updateDock();draw()
 }
+// Handle the shared footer's Stop request when Kodi is playing a track owned by Chiptunes.
 function stopKodi(){
  if(!remoteFile||kodi.chip!==remoteFile)return false
  stop()
  return true
 }
+// Report one failure per playback attempt and advance when another track is available.
 function failure(msg){
  if(failedCycle===cycle)return
  failedCycle=cycle
@@ -283,6 +305,7 @@ function failure(msg){
    const token=cycle;setTimeout(()=>{if(token===cycle)advance(1,true)},1600)
  }
 }
+// Play a queue position through the browser or stage it for Kodi. The cycle token guards asynchronous handoffs.
 async function playAt(i){
  const t=lookup.get(order[i]);if(!usable(t)){notice('Track unavailable. Try rescanning.');return}
  const token=++cycle
@@ -310,12 +333,14 @@ async function playAt(i){
    }
  }
 }
+// Poll actively during Kodi chiptune playback so completion can advance the browser-managed queue.
 async function watchKodi(token){
  if(token!==cycle||!remoteFile)return
  try{await pollKodi()}catch{}finally{
    if(token===cycle&&remoteFile)setTimeout(()=>watchKodi(token),650)
  }
 }
+// Match Kodi's reported file to the staged track and detect when playback ends or changes source.
 function status(s,token){
  if(token!==cycle)return
  kodi=s
@@ -332,6 +357,7 @@ function status(s,token){
     else{now=null;playing=busy=false;updateDock()}
  }
 }
+// Update the seek display and prepare the upcoming render near the end of a track.
 function paintTime(){
  const seconds=remote()?now?.seconds:audio.duration
  const at=remote()?((kodi.chip===remoteFile?kodi.percentage:0)||0)*seconds/100:audio.currentTime
@@ -343,6 +369,7 @@ function paintTime(){
     if(id&&repeat!==2)api('chips/'+id+'/prepare',{}).catch(()=>{})
  }
 }
+// Refresh transport labels, enabled states and playback details from the current queue state.
 function updateDock(){
  el('chName').textContent=now?.title||'Choose a track'
  el('chDetail').textContent=(busy?'Preparing audio… · ':'')+(now?[now.band,now.fmt.toUpperCase(),(cursor+1)+' / '+order.length].join(' · '):remote()?'Kodi output':'Browser output')
@@ -365,6 +392,7 @@ function updateDock(){
  el('chipBack').hidden=active||!now
  paintTime()
 }
+// Attach the browser audio element to an analyser without making the spectrum a playback dependency.
 function connectAudio(){
  try{
    if(!context){
@@ -375,6 +403,7 @@ function connectAudio(){
    context.resume().catch(()=>{})
  }catch(e){/* Native playback still works without Web Audio. */}
 }
+// Draw the browser audio spectrum while the chiptune player is visible.
 function meter(){
  cancelAnimationFrame(raf)
  if(!active)return
@@ -387,6 +416,7 @@ function meter(){
  }
  if(playing&&!remote())raf=requestAnimationFrame(meter)
 }
+// Bind search, playlist, transport and destination controls to the Chiptunes state.
 function init(){
  el('chSearch').dataset.ready='1'
  const back=act(document.querySelector('main header'),'♫ Chiptunes',()=>{tab='Batocera';switchFolder('BatoceraMusic')})

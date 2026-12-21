@@ -1,3 +1,4 @@
+"""Exercise the main HTTP routes, file manager and Kodi playback commands."""
 import sys
 from pathlib import Path
 
@@ -10,9 +11,13 @@ from unittest.mock import Mock,call,patch
 c=app.app.test_client()
 app.env_password_hash=app.generate_password_hash('test')
 assert c.get('/status').status_code==401
-for filename in ('index.html', 'static/chips.css', 'static/chips.js', 'static/Batocera_Wallpaper.jpg', 'static/favicon.ico'):
-    url = '/' if filename == 'index.html' else '/' + filename
-    with c.get(url) as response:
+with patch.object(app,'project_title','Batocera <Audio> & Video'):
+    page=c.get('/')
+    assert page.status_code==200
+    assert b'<title>Batocera &lt;Audio&gt; &amp; Video</title>' in page.data
+    assert b'alt="">Batocera &lt;Audio&gt; &amp; Video</strong>' in page.data
+for filename in ('static/chips.css', 'static/chips.js', 'static/Batocera_Wallpaper.jpg', 'static/favicon.ico'):
+    with c.get('/' + filename) as response:
         assert response.status_code == 200
         assert response.data == (Path(app.app.root_path) / filename).read_bytes()
 headers={'X-Desk':'1'}
@@ -49,6 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
  post('upload','test','abc.mp3',b'hello',409)
  post('rename','test/abc.mp3','new.mp3')
  assert c.get('/download?root=Music&path=test/new.mp3').data==b'hello'
+ # Check Kodi commands without replacing any real playback on the device.
  app.rpc=Mock()
  for op in ('play','queue','Stop','PlayPause','previous','next','seek','volume','mute'):
     assert c.post('/control',headers=headers,json=dict(op=op,id=0,value=30,root='Music',path='test/new.mp3')).status_code==200
@@ -70,6 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert c.post('/control',headers=headers,json=dict(data,position=0)).status_code==404
     app.rpc.assert_not_called()
  app.rpc.reset_mock()
+ # A large catalog should start with a small queue and load the rest in order.
  tracks=['test/new.mp3','test/last.mp3']*700
  with patch.object(app.threading,'Thread') as worker:
     assert c.post('/control',headers=headers,json=dict(op='play-list',root='Music',tracks=tracks,position=777)).status_code==200

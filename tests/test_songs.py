@@ -1,3 +1,4 @@
+"""Exercise audio catalog sorting and M3U playlist persistence with temporary libraries."""
 import sys
 from pathlib import Path
 
