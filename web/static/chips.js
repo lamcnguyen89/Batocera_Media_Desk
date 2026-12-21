@@ -382,7 +382,7 @@ function updateDock(){
  el('chShuffle').classList.toggle('active',shuffled)
  el('chShuffle').setAttribute('aria-pressed',shuffled)
  const repeatControl=el('chRepeat')
- repeatControl.textContent=repeat===2?'🔂︎':'🔁︎'
+ repeatControl.querySelector('use').setAttribute('href',repeat===2?'#icon-repeat-one':'#icon-repeat')
  labelPlayerControl(repeatControl,['Repeat off','Repeat all','Repeat one'][repeat])
  repeatControl.classList.toggle('active',!!repeat)
  repeatControl.setAttribute('aria-pressed',repeat!==0)

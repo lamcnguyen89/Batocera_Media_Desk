@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from web import app
 
-import tempfile,os
+import errno,tempfile,os
 import json
 from unittest.mock import Mock,call,patch
 c=app.app.test_client()
@@ -31,11 +31,31 @@ with tempfile.TemporaryDirectory() as tmp:
  assert c.post('/login',headers=headers,json={'password':'test'}).json=={}
  assert c.get_cookie(app.app.config['SESSION_COOKIE_NAME']).secure is False
  assert c.get('/status').json['login_required'] is True
+ with patch.object(app,'rpc') as power_rpc, patch.object(app,'attempts',{}):
+    assert c.get('/power/shutdown').status_code==405
+    assert c.post('/power/shutdown',json={'password':'test'}).status_code==403
+    assert c.post('/power/unknown',headers=headers,json={'password':'test'}).status_code==404
+    assert c.post('/power/restart',headers=headers,json={}).status_code==400
+    for action in ('exit','shutdown','restart'):
+       response=c.post('/power/'+action,headers=headers,json={'password':'wrong'})
+       assert response.status_code==403 and response.json['error']=='Incorrect password.'
+    power_rpc.assert_not_called()
+    for action in ('exit','shutdown','restart'):
+       assert c.post('/power/'+action,headers=headers,json={'password':'test'}).status_code==200
+    assert power_rpc.call_args_list==[call('Application.Quit'),call('System.Shutdown'),call('System.Reboot')]
+    power_rpc.reset_mock()
+    for _ in range(6):
+       assert c.post('/power/exit',headers=headers,json={'password':'wrong'}).status_code==403
+    assert c.post('/power/exit',headers=headers,json={'password':'test'}).status_code==429
+    assert c.post('/login',headers=headers,json={'password':'test'}).status_code==429
+    power_rpc.assert_not_called()
  assert c.post('/logout',headers=headers,json={}).status_code==200
  assert c.get('/status').status_code==401
+ assert c.post('/power/exit',headers=headers,json={'password':'test'}).status_code==401
  app.env_password_hash=None
  c=app.app.test_client()
  assert c.post('/login',headers=headers,json={'password':'test'}).status_code==404
+ assert c.post('/power/shutdown',headers=headers,json={'password':'test'}).status_code==404
  assert c.get('/status').json['login_required'] is False
  assert c.get('/status',environ_overrides={'REMOTE_ADDR':'203.0.113.10'}).status_code==403
  assert c.post('/control',json={}).status_code==403
@@ -55,6 +75,46 @@ with tempfile.TemporaryDirectory() as tmp:
  post('upload','test','abc.mp3',b'hello',409)
  post('rename','test/abc.mp3','new.mp3')
  assert c.get('/download?root=Music&path=test/new.mp3').data==b'hello'
+ destination_root=Path(tmp)/'roms'
+ destination_root.mkdir()
+ app.roots['ROMs']=destination_root
+ def paste(source,path='',root='ROMs',cut=False,code=200):
+    query=dict(op='paste',root=root,path=path,sourceRoot='Music',sourcePath=source,cut=int(cut))
+    result=c.post('/files',query_string=query,headers=headers,json={})
+    assert result.status_code==code,(query,result.status_code)
+ paste('test','test',root='Music',code=400)
+ paste('../test',code=400)
+ paste('missing',code=404)
+ paste('test')
+ assert (destination_root/'test/new.mp3').read_bytes()==b'hello'
+ assert (root/'test/new.mp3').read_bytes()==b'hello'
+ paste('test/new.mp3','test',cut=True,code=409)
+ assert (root/'test/new.mp3').read_bytes()==b'hello'
+ (root/'move.txt').write_text('move me')
+ paste('move.txt','test',cut=True)
+ assert (destination_root/'test/move.txt').read_text()=='move me'
+ assert not (root/'move.txt').exists()
+ (root/'cross-volume.txt').write_text('cross-volume move')
+ rename=Path.rename
+ def cross_volume_rename(source,destination):
+    if source==root/'cross-volume.txt' and destination.parent==destination_root:
+       raise OSError(errno.EXDEV,'test cross-volume rename')
+    return rename(source,destination)
+ with patch.object(Path,'rename',cross_volume_rename):
+    paste('cross-volume.txt',cut=True)
+ assert (destination_root/'cross-volume.txt').read_text()=='cross-volume move'
+ assert not (root/'cross-volume.txt').exists()
+ (root/'cross-volume.txt').write_text('keep the original if publishing fails')
+ (destination_root/'cross-volume.txt').unlink()
+ def fail_publish(source,destination):
+    if source.parent.name.startswith('.paste-') and destination.parent==destination_root:
+       raise OSError(errno.EIO,'test failed publication')
+    return cross_volume_rename(source,destination)
+ with patch.object(Path,'rename',fail_publish), patch.object(app.app.logger,'warning'):
+    paste('cross-volume.txt',cut=True,code=500)
+ assert (root/'cross-volume.txt').read_text()=='keep the original if publishing fails'
+ assert not (destination_root/'cross-volume.txt').exists()
+ assert not list(root.glob('.paste-*')) and not list(destination_root.glob('.paste-*'))
  # Check Kodi commands without replacing any real playback on the device.
  app.rpc=Mock()
  for op in ('play','queue','Stop','PlayPause','previous','next','seek','volume','mute'):

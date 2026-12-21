@@ -40,8 +40,7 @@ body.chipping main{padding-bottom:235px}
 #chTime{font:12px monospace;color:var(--muted);margin:8px 0}
 #chControls,#chTransport{gap:6px}
 #chControls button{font-size:13px}
-#chVolume{max-width:130px}
-#chControls label{display:flex;gap:6px;align-items:center;font-size:12px;margin-left:auto}
+#chControls label{display:flex;flex:1 1 120px;gap:6px;align-items:center;font-size:12px}
 #chTime input{border:0}
 #notice{z-index:10}
 #mixDialog{background:var(--panel);color:var(--text);border:1px solid var(--control-border);border-radius:16px;width:min(390px,94%);padding:22px}
@@ -59,8 +58,6 @@ body.chipping main{padding-bottom:235px}
 #chTransport{width:100%}
 #chControls button,#chPlace{padding:8px;font-size:12px}
 #chTransport button{min-height:36px}
-#chControls label{margin-left:0}
-#chVolume{width:75px}
 #chNav{display:flex;overflow:auto;flex-wrap:nowrap}
 #chNav button{white-space:nowrap}
 #chTools select{max-width:46%;flex:1}

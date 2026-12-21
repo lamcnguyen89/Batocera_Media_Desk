@@ -33,8 +33,15 @@ main,footer>div{max-width:1080px;margin:auto;padding:20px}
 main{padding-bottom:240px}
 nav,.row,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
-header #exit{justify-self:end}
-header strong{display:flex;align-items:center;gap:10px;letter-spacing:2px;color:var(--accent);font-size:14px}
+header .account-controls{display:flex;align-items:center;gap:8px;white-space:nowrap}
+header strong{display:flex;align-items:center;gap:10px;letter-spacing:2px;color:var(--accent);font-size:14px;overflow-wrap:anywhere}
+#powerDialog{background:var(--panel);color:var(--text);border:1px solid var(--control-border);border-radius:16px;width:min(390px,94%);padding:22px}
+#powerDialog::backdrop{background:#0b0614c4}
+#powerDialog h2{margin:0 0 14px}
+#powerOptions{display:grid;gap:8px}
+#powerOptions button{text-align:left}
+#powerPassword{width:100%;margin:8px 0 14px}
+#powerMessage{color:#fcc695}
 button,input,a,select{border:1px solid var(--control-border);background:var(--control);border-radius:10px;color:inherit;padding:11px;font:inherit;min-width:0}
 button,a,select{cursor:pointer;text-decoration:none;font-size:14px}
 button:hover,a:hover,.active{background:var(--accent);color:var(--on-accent)}
@@ -49,31 +56,36 @@ small,p{color:var(--muted);display:block;margin:6px 0;font-size:14px}
 .row{padding:14px 0;border-bottom:1px solid var(--divider)}
 .info{flex:1;min-width:130px;overflow-wrap:anywhere}
 .info b{font-weight:550}
+.file-actions{display:flex;gap:6px;flex-wrap:wrap}
 footer{position:fixed;bottom:0;width:100%;background:var(--panel);border-top:1px solid var(--divider)}
 footer>div{padding:12px 18px}
-:is(#player,#chipDock) button.player-icon{
+:is(#player,#chipDock) button.player-icon,#powerButton,.file-icon{
   display:inline-flex;align-items:center;justify-content:center;
   min-width:42px;min-height:42px;padding:6px 8px;line-height:1;font-size:18px;font-variant-emoji:text;
   color:var(--yellow);
 }
 :is(#player,#chipDock) button.player-icon:is(.active,.primary):not(:disabled){background:var(--highlight);border-color:var(--yellow)}
-:is(#player,#chipDock) button.player-icon:hover:not(:disabled){background:var(--divider);border-color:var(--yellow)}
+:is(#player,#chipDock) button.player-icon:hover:not(:disabled),#powerButton:hover,.file-icon:hover:not(:disabled){background:var(--divider);border-color:var(--yellow);color:var(--yellow)}
 #chipDock button.player-icon:disabled{color:var(--yellow)}
+.file-icon:disabled{color:var(--yellow);background:var(--control);opacity:.45;cursor:default}
 .player-symbols{position:absolute;width:0;height:0;overflow:hidden}
-.player-icon svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:is(.player-icon,#powerButton,.file-icon) svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #chQueueCount{font-size:12px;margin-inline-start:5px}
 #title{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--accent)}
 input[type=range]{padding:0;flex:1;width:90px}
+:is(#player,#chipDock) input[type=range]{accent-color:var(--yellow)}
 #login{max-width:400px;margin:12vh auto}
 #login input{width:100%;margin:8px 0}
 #notice{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:var(--accent-hover);color:var(--on-accent);border-radius:10px;padding:12px;z-index:3}
 #notice:empty,[hidden]{display:none!important}
-#uploadCard{grid-column:1/-1;justify-self:end;width:min(100%,360px);border:1px solid var(--control-border);border-radius:14px;padding:16px;background:var(--panel);overflow-wrap:anywhere}
-#uploadCard h2{margin:0 0 10px;font-size:18px}
-#uploadCard progress{display:block;width:100%;height:12px;margin:12px 0 8px}
-#uploadMetrics{justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px}
-#uploadStatus{margin:14px 0 0}
-#uploadClose{margin-top:14px}
+#uploadCard{grid-column:1/-1;justify-self:end;width:min(100%,180px);border:1px solid var(--control-border);border-radius:7px;padding:8px;background:var(--panel);overflow-wrap:anywhere;font-size:10px}
+#uploadCard h2{margin:0 0 5px;font-size:11px}
+#uploadCard progress{display:block;width:100%;height:6px;margin:6px 0 4px}
+#uploadMetrics{justify-content:space-between;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#uploadStatus{margin:0;font-size:inherit}
+#uploadActions{display:grid;grid-template-columns:1fr auto;align-items:end;gap:4px;margin-top:7px}
+#uploadClose{display:grid;place-items:center;width:24px;height:24px;padding:0;border-radius:5px}
+#uploadClose svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 #tools{overflow-wrap:anywhere}
 #more{margin-top:15px}
 
@@ -99,8 +111,14 @@ input[type=range]{padding:0;flex:1;width:90px}
 #createList:hover{background:var(--accent-hover)}
 @media(max-width:760px){.track,.headings{grid-template-columns:20px minmax(0,1fr);gap:7px;font-size:13px}.track-fields{gap:7px}.headings button{padding:7px;font-size:13px}#createList{margin-left:0}}
 </style><link rel="stylesheet" href="/static/chips.css">
-<!-- Shared control icons inherit the active player's button color. -->
+<!-- Shared control icons inherit their button color. -->
 <svg class="player-symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-previous" viewBox="0 0 24 24">
+    <path d="M5 5v14m14-14v14L8 12z"/>
+  </symbol>
+  <symbol id="icon-next" viewBox="0 0 24 24">
+    <path d="M19 5v14M5 5v14l11-7z"/>
+  </symbol>
   <symbol id="icon-play" viewBox="0 0 24 24">
     <path d="M8 5v14l11-7z"/>
   </symbol>
@@ -113,22 +131,75 @@ input[type=range]{padding:0;flex:1;width:90px}
   <symbol id="icon-shuffle" viewBox="0 0 24 24">
     <path d="m18 3 3 3-3 3m0 6 3 3-3 3M3 6h2c2 0 3 1 4 2.5m6 7c1 1.5 2 2.5 4 2.5h2M3 18h2c3 0 4.5-3 7-6s4-6 7-6h2"/>
   </symbol>
+  <symbol id="icon-repeat" viewBox="0 0 24 24">
+    <path d="m18 3 3 3-3 3M3 11V9a3 3 0 0 1 3-3h15M6 21l-3-3 3-3m15-2v2a3 3 0 0 1-3 3H3"/>
+  </symbol>
+  <symbol id="icon-repeat-one" viewBox="0 0 24 24">
+    <use href="#icon-repeat"/>
+    <path d="m11 11 1-1v4"/>
+  </symbol>
+  <symbol id="icon-queue" viewBox="0 0 24 24">
+    <path d="M4 6h16M4 12h16M4 18h10"/>
+  </symbol>
   <symbol id="icon-volume" viewBox="0 0 24 24">
     <path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
   </symbol>
   <symbol id="icon-muted" viewBox="0 0 24 24">
     <path d="M11 5 6 9H3v6h3l5 4zm5 4 5 6m0-6-5 6"/>
   </symbol>
+  <symbol id="icon-power" viewBox="0 0 24 24">
+    <path d="M12 3v9m5.65-5.65a8 8 0 1 1-11.3 0"/>
+  </symbol>
+  <symbol id="icon-rename" viewBox="0 0 24 24">
+    <path d="m15 5 4 4M4 20l4-1 12-12-4-4L4 15z"/>
+  </symbol>
+  <symbol id="icon-trash" viewBox="0 0 24 24">
+    <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/>
+  </symbol>
+  <symbol id="icon-copy" viewBox="0 0 24 24">
+    <rect x="8" y="8" width="12" height="12" rx="2"/>
+    <path d="M4 16V6a2 2 0 0 1 2-2h10"/>
+  </symbol>
+  <symbol id="icon-cut" viewBox="0 0 24 24">
+    <circle cx="6" cy="6" r="3"/>
+    <circle cx="6" cy="18" r="3"/>
+    <path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>
+  </symbol>
+  <symbol id="icon-paste" viewBox="0 0 24 24">
+    <rect x="8" y="3" width="8" height="4" rx="1"/>
+    <path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 12h6m-6 4h6"/>
+  </symbol>
 </svg>
-<main><header><strong><img src="/static/favicon.ico" width="32" height="32" alt="">{{ project_title }}</strong><button id="exit" hidden>Sign out</button>
+<main><header><strong><img src="/static/favicon.ico" width="32" height="32" alt="">{{ project_title }}</strong>
+<div class="account-controls" id="accountControls" hidden>
+<button id="exit" type="button">Sign out</button>
+<button id="powerButton" type="button" aria-label="Power options" title="Power options" aria-haspopup="dialog"><svg aria-hidden="true" focusable="false"><use href="#icon-power"/></svg></button>
+</div>
 <section id="uploadCard" aria-labelledby="uploadHeading" hidden>
 <h2 id="uploadHeading">File upload</h2>
 <b id="uploadName"></b>
 <progress id="uploadProgress" max="100" value="0" aria-label="Current file upload progress"></progress>
 <div id="uploadMetrics" class="bar"><span id="uploadBytes"></span><span id="uploadSpeed"></span></div>
+<div id="uploadActions">
 <p id="uploadStatus" role="status"></p>
-<button type="button" id="uploadClose" hidden>Dismiss</button>
+<button type="button" id="uploadClose" aria-label="Cancel upload" title="Cancel upload"><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m2 2 8 8m0-8-8 8"/></svg></button>
+</div>
 </section></header>
+<dialog id="powerDialog" aria-labelledby="powerHeading">
+<h2 id="powerHeading">Power options</h2>
+<div id="powerOptions">
+<button type="button" data-action="exit">Exit to Batocera</button>
+<button type="button" data-action="shutdown">Power off System</button>
+<button type="button" data-action="restart">Restart System</button>
+<button type="button" id="powerClose">Cancel</button>
+</div>
+<form id="powerForm" hidden>
+<label for="powerPassword">Enter your sign-in password to confirm.</label>
+<input id="powerPassword" type="password" autocomplete="current-password" required>
+<div class="bar"><button type="button" id="powerBack">Back</button><button type="submit" id="powerConfirm" class="active">Confirm</button></div>
+<small id="powerMessage" role="status"></small>
+</form>
+</dialog>
 <form id="login" hidden><h1>Welcome back</h1><p>Enter your password.</p><input type=password required id="pass" autocomplete=current-password placeholder="Password"><button class=active>Continue</button></form>
 <section hidden id="desk"><nav id="tabs"></nav><h1 id="heading"></h1><div id="tools" class=bar></div><section id="chips" hidden>
 <nav id="chNav" aria-label="Chiptune library"></nav>
@@ -158,15 +229,15 @@ input[type=range]{padding:0;flex:1;width:90px}
 <div class="bar" id="chTime"><span id="chPassed">0:00</span><input type="range" id="chSeek" min="0" max="100" step=".1" value="0" aria-label="Track position"><span id="chLength">0:00</span></div>
 <div class="bar" id="chControls">
 <div class="bar" id="chTransport" role="group" aria-label="Chiptune playback">
-<button id="chPrev" class="player-icon" aria-label="Previous track" title="Previous track" disabled>⏮︎</button>
+<button id="chPrev" class="player-icon" aria-label="Previous track" title="Previous track" disabled><svg aria-hidden="true" focusable="false"><use href="#icon-previous"/></svg></button>
 <button id="chPlay" class="player-icon primary" aria-label="Play" title="Play"><svg aria-hidden="true" focusable="false"><use href="#icon-play"/></svg></button>
 <button id="chPause" class="player-icon" aria-label="Pause" title="Pause" disabled><svg aria-hidden="true" focusable="false"><use href="#icon-pause"/></svg></button>
 <button id="chStop" class="player-icon" aria-label="Stop" title="Stop" disabled><svg aria-hidden="true" focusable="false"><use href="#icon-stop"/></svg></button>
-<button id="chNext" class="player-icon" aria-label="Next track" title="Next track" disabled>⏭︎</button>
+<button id="chNext" class="player-icon" aria-label="Next track" title="Next track" disabled><svg aria-hidden="true" focusable="false"><use href="#icon-next"/></svg></button>
 </div>
 <button id="chShuffle" class="player-icon" aria-label="Shuffle" title="Shuffle" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#icon-shuffle"/></svg></button>
-<button id="chRepeat" class="player-icon" aria-label="Repeat off" title="Repeat off" aria-pressed="false">🔁︎</button>
-<button id="chQueue" class="player-icon" aria-label="Queue" title="Queue">☰<span id="chQueueCount">0</span></button>
+<button id="chRepeat" class="player-icon" aria-label="Repeat off" title="Repeat off" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#icon-repeat"/></svg></button>
+<button id="chQueue" class="player-icon" aria-label="Queue" title="Queue"><svg aria-hidden="true" focusable="false"><use href="#icon-queue"/></svg><span id="chQueueCount">0</span></button>
 <label>Volume<input type="range" id="chVolume" value="80" aria-label="Player volume"></label>
 </div></div></footer>
 <footer hidden id="player"><div><div id="title">Connecting to Kodi…</div>
@@ -174,7 +245,8 @@ input[type=range]{padding:0;flex:1;width:90px}
 <div class=bar id="buttons"></div></div></footer><div id="notice" role=status></div>
 <script src="/static/chips.js"></script><script>
 // Page controller for navigation, audio catalogs, file operations and Kodi status.
-const $=id=>document.getElementById(id), tabs=['Music','Audiobooks','Movies','Batocera']
+const $=id=>document.getElementById(id), fileManagerTab='File Manager'
+const tabs=['Music','Audiobooks','Movies',fileManagerTab]
 let tab='Music',root='Music',dir='',trash=false,items=[],limit=60,playerId,timer,version=0,playlist=false
 // Show a temporary notice above the active view and restart its dismissal timer.
 function notice(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>noticeClear(),4200)}
@@ -191,6 +263,10 @@ async function api(url,body,options={}){
    }
    return null
  }
+ if(r.headers.get('Content-Type')?.includes('application/json')){
+   const {error}=await r.json()
+   if(error)throw Error(error)
+ }
  throw Error(({401:'Incorrect code or password',422:'Unable to render this track. Try another file or rescan.',503:'Start Kodi on Batocera first.',409:'Name already exists or parent folder is missing',413:'Insufficient space or file too large',429:'Try again in a minute',403:'Access denied',400:'Invalid name or unsupported item'})[r.status]||'Request failed. Check Kodi and the file path.')}
  return r.json()
 }
@@ -199,20 +275,15 @@ function add(parent,tag,text,fn){let el=document.createElement(tag);el.textConte
 // Add a standard button and bind its action.
 function button(parent,text,fn){return add(parent,'button',text,fn)}
 // Keep icon-only buttons named in tooltips and for assistive technology.
-function labelPlayerControl(control,label){
+function labelIconControl(control,label){
  control.title=label
  control.setAttribute('aria-label',label)
 }
-// Create a compact footer button with a visible text symbol.
-function playerButton(parent,symbol,label,fn){
- const control=button(parent,symbol,fn)
- control.className='player-icon'
- labelPlayerControl(control,label)
- return control
-}
-// Attach one of the page's reusable SVG symbols to a named footer button.
-function playerIconButton(parent,icon,label,fn){
- const control=playerButton(parent,'',label,fn)
+// Attach one of the page's reusable SVG symbols to a named button.
+function iconButton(parent,icon,label,fn,className='player-icon'){
+ const control=button(parent,'',fn)
+ control.className=className
+ labelIconControl(control,label)
  const namespace='http://www.w3.org/2000/svg'
  const svg=document.createElementNS(namespace,'svg')
  svg.setAttribute('aria-hidden','true')
@@ -225,6 +296,56 @@ function playerIconButton(parent,icon,label,fn){
 }
 $('login').onsubmit=async e=>{e.preventDefault();await api('login',{password:$('pass').value});location.reload()}
 $('exit').onclick=async()=>{await api('logout',{});location.reload()}
+const powerDialog=$('powerDialog'),powerForm=$('powerForm'),powerPassword=$('powerPassword')
+let powerChoice,powerPending=false
+function showPowerOptions(){
+ $('powerHeading').textContent='Power options'
+ $('powerOptions').hidden=false
+ powerForm.hidden=true
+ powerForm.reset()
+ $('powerMessage').textContent=''
+}
+$('powerButton').onclick=()=>{
+ showPowerOptions()
+ powerDialog.showModal()
+}
+for(const option of $('powerOptions').querySelectorAll('[data-action]')){
+ option.onclick=()=>{
+   powerChoice=option
+   $('powerHeading').textContent=option.textContent
+   $('powerOptions').hidden=true
+   powerForm.hidden=false
+   powerPassword.focus()
+ }
+}
+$('powerClose').onclick=()=>powerDialog.close()
+$('powerBack').onclick=()=>{
+ showPowerOptions()
+ powerChoice.focus()
+}
+powerDialog.oncancel=e=>{if(powerPending)e.preventDefault()}
+powerDialog.onclose=()=>powerForm.reset()
+powerForm.onsubmit=async e=>{
+ e.preventDefault()
+ if(powerPending)return
+ powerPending=true
+ const password=powerPassword.value
+ powerPassword.value=''
+ $('powerConfirm').disabled=$('powerBack').disabled=powerPassword.disabled=true
+ $('powerMessage').textContent='Sending request…'
+ try{
+   if(await api('power/'+powerChoice.dataset.action,{password})){
+     powerDialog.close()
+     notice('Power request sent to Kodi.')
+   }
+ }catch(error){
+   $('powerMessage').textContent=error instanceof TypeError?'Could not confirm the power action.':error.message
+ }finally{
+   powerPending=false
+   $('powerConfirm').disabled=$('powerBack').disabled=powerPassword.disabled=false
+   if(powerDialog.open)powerPassword.focus()
+ }
+}
 const join=(a,b)=>a?a+'/'+b:b
 // Encode a file-manager operation, root and relative path into query parameters.
 function fileURL(op,path,extra={}){return 'files?'+new URLSearchParams({root,op,path,...extra})}
@@ -239,7 +360,7 @@ function formatBytes(bytes){
 }
 
 // Track the request body separately from the server's confirmation that it saved the file.
-function uploadFile(url,file){
+function uploadFile(url,file,signal){
  const request=new XMLHttpRequest()
  request.open('POST','/'+url)
  request.setRequestHeader('X-Desk','1')
@@ -270,6 +391,7 @@ function uploadFile(url,file){
    status.textContent='Waiting for server confirmation…'
  }
 
+ const abort=()=>request.abort()
  return new Promise((resolve,reject)=>{
    request.onload=()=>{
      if(request.status>=200&&request.status<300){
@@ -288,41 +410,43 @@ function uploadFile(url,file){
    }
    request.onerror=()=>reject(Error('The connection was interrupted. Check the folder before retrying.'))
    request.onabort=()=>reject(Error('The upload was interrupted.'))
+   signal.addEventListener('abort',abort,{once:true})
    request.send(file)
  }).finally(()=>{
+   signal.removeEventListener('abort',abort)
    clearInterval(speedTimer)
    speed.textContent=''
  })
 }
 
-let uploadInProgress=false
+let uploadController
 async function uploadFiles(files){
  const card=$('uploadCard'), close=$('uploadClose'), status=$('uploadStatus')
- if(!files.length||uploadInProgress)return
+ if(!files.length||uploadController)return
  const folderURL=fileURL('list',dir)
  const uploads=files.map(file=>({file,url:fileURL('upload',dir,{name:file.name})}))
- uploadInProgress=true
+ const controller=uploadController=new AbortController()
  if($('uploadButton'))$('uploadButton').disabled=true
- close.hidden=true
+ labelIconControl(close,'Cancel upload')
  card.hidden=false
  let completed=0
  try{
    for(const {file,url} of uploads){
      $('uploadName').textContent=file.name
      status.textContent='Uploading file '+(completed+1)+' of '+files.length+'…'
-     await uploadFile(url,file)
+     await uploadFile(url,file,controller.signal)
      completed++
    }
    status.textContent=completed===1?'Upload complete.':completed+' files uploaded.'
  }catch(error){
-   status.textContent='Upload failed. '+error.message
+   status.textContent=controller.signal.aborted?'Upload canceled.':'Upload failed. '+error.message
    if(files.length>1)status.textContent+=' '+completed+' of '+files.length+' files uploaded.'
  }finally{
-   uploadInProgress=false
+   uploadController=null
    if($('uploadButton'))$('uploadButton').disabled=false
-   close.hidden=false
+   labelIconControl(close,'Dismiss upload status')
  }
- if(completed&&$('uploadButton')&&fileURL('list',dir)===folderURL){
+ if((completed||controller.signal.aborted)&&$('uploadButton')&&fileURL('list',dir)===folderURL){
    // Update the current listing in place if the user is still viewing the upload destination.
    const seq=++version
    const data=await api(folderURL,{})
@@ -330,6 +454,7 @@ async function uploadFiles(files){
  }
 }
 $('uploadClose').onclick=()=>{
+ if(uploadController){uploadController.abort();return}
  $('uploadCard').hidden=true
  const next=$('uploadButton')||$('tabs').querySelector('.active')
  next?.focus()
@@ -542,17 +667,51 @@ function scheduleTracks(){
 window.addEventListener('scroll',scheduleTracks,{passive:true})
 window.addEventListener('resize',scheduleTracks)
 
-const folderNames={ROMs:'ROMs',BatoceraMusic:'Music',BIOS:'BIOS',Music:'Kodi Music',Audiobooks:'Kodi Audiobooks',Movies:'Kodi Movies'}
+const folderNames={ROMs:'ROMs',BatoceraMusic:'Chiptunes',BIOS:'BIOS',Music:'Kodi Music',Audiobooks:'Kodi Audiobooks',Movies:'Kodi Movies'}
+let fileClipboard=null,pastePending=false
+function updatePasteButtons(){
+ for(const control of $('desk').querySelectorAll('.paste-button')){
+   control.disabled=!fileClipboard||pastePending
+ }
+}
+function setFileClipboard(path,name,cut){
+ fileClipboard={root,path,cut}
+ updatePasteButtons()
+ notice((cut?'Cut ':'Copied ')+name)
+}
+function pasteButton(parent,destination,label){
+ const control=iconButton(parent,'paste',label,()=>pasteFile(destination),'file-icon paste-button')
+ control.disabled=!fileClipboard||pastePending
+ return control
+}
+async function pasteFile(destination){
+ if(!fileClipboard||pastePending)return
+ const source=fileClipboard, currentVersion=version
+ pastePending=true
+ updatePasteButtons()
+ try{
+   const result=await api(fileURL('paste',destination,{
+     sourceRoot:source.root,sourcePath:source.path,cut:source.cut?'1':'0'
+   }),{})
+   if(!result)return
+   if(source.cut&&fileClipboard===source)fileClipboard=null
+   notice(source.cut?'Item moved':'Item copied')
+   if(version===currentVersion)await load()
+ }finally{
+   pastePending=false
+   updatePasteButtons()
+ }
+}
 // Change the active Batocera file-manager root and clear folder navigation state.
 function switchFolder(key){chipFiles=false;root=key;dir='';trash=false;$('query').value='';load()}
 // Reset view-specific state and load the requested top-level section.
 function openTab(t){tab=t;
  if(audioTab()){chosen=selections[t];mode='Songs';source='';sorts=[]}
- root=t==='Batocera'?'ROMs':t;dir='';trash=false;playlist=false;$('query').value='';load()}
+ root=t===fileManagerTab?'ROMs':t;dir='';trash=false;playlist=false;$('query').value='';load()}
 let chipFiles=false
 // Route the active view to the audio catalog, Chiptunes, Movies or the Batocera file manager.
 async function load(refresh=false){
- const seq=++version,t=$('tools'),files=tab==='Batocera'
+ const seq=++version,t=$('tools'),files=tab===fileManagerTab
  trackWindow=null
  const chipView=files&&root==='BatoceraMusic'&&!chipFiles
  Chiptunes.visible(chipView)
@@ -581,12 +740,13 @@ async function load(refresh=false){
  let input=add(t,'input','');input.type='file';input.hidden=true;input.multiple=true
  const uploadButton=button(t,'Upload',()=>input.click())
  uploadButton.id='uploadButton'
- uploadButton.disabled=uploadInProgress
+ uploadButton.disabled=Boolean(uploadController)
  input.onchange=()=>{
    const files=Array.from(input.files)
    input.value=''
    uploadFiles(files)
  }
+ pasteButton(t,dir,'Paste into this folder')
  if(dir)button(t,'↑ Up',()=>{dir=dir.split('/').slice(0,-1).join('/');$('query').value='';load()})
  add(t,'small','/'+dir)
  }}else if(tab!=='Movies'){
@@ -602,7 +762,7 @@ async function load(refresh=false){
 // Render filtered file-manager or Movie rows, with the current display limit.
 function render(){
  if(audioTab())return musicRender()
- let files=tab==='Batocera',q=$('query').value.toLowerCase().trim().split(/\s+/)
+ let files=tab===fileManagerTab,q=$('query').value.toLowerCase().trim().split(/\s+/)
  if($('saved')){$('saved').className=playlist?'active':'';$('all').className=playlist?'':'active'}
  let list=items.filter(a=>(!playlist||a[2])&&q.every(w=>(files?(trash?a[1]:a[0]):a[0]+' '+a[1]).toLowerCase().includes(w)))
  if(playlist)list.sort((a,b)=>a[3]-b[3])
@@ -616,8 +776,12 @@ function render(){
  let path=join(dir,key)
  if(label)button(info,'▸ '+key,()=>{dir=path;$('query').value='';load()})
  else{let a=add(info,'a',key);a.style.cssText='display:inline-block;max-width:100%';a.href='/download?'+new URLSearchParams({root,path});add(info,'small',(size/1048576).toFixed(2)+' MB · Download')}
- button(row,'Rename',()=>{let name=prompt('New name',key);if(name&&name!==key)change('rename',path,{name})})
- button(row,'Trash',()=>{if(confirm('Move '+path+(label?' and all its contents':'')+' to trash?'))change('delete',path)})
+ const actions=add(row,'div','');actions.className='file-actions'
+ iconButton(actions,'rename','Rename',()=>{let name=prompt('New name',key);if(name&&name!==key)change('rename',path,{name})},'file-icon')
+ iconButton(actions,'trash','Trash',()=>{if(confirm('Move '+path+(label?' and all its contents':'')+' to trash?'))change('delete',path)},'file-icon')
+ iconButton(actions,'copy','Copy',()=>setFileClipboard(path,key,false),'file-icon')
+ iconButton(actions,'cut','Cut',()=>setFileClipboard(path,key,true),'file-icon')
+ pasteButton(actions,label?path:dir,label?'Paste into '+key:'Paste into this folder')
  }}
 }
 $('more').onclick=()=>{limit+=60;render()}
@@ -650,7 +814,7 @@ async function pollKodi(){
  let s=await api('status');if(!s||seq<latestKodiPoll)return
  latestKodiPoll=seq
  if(!pendingTrack&&!s.offline)highlightTrack(s.audio_track??null)
- $('exit').hidden=!s.login_required
+ $('accountControls').hidden=!s.login_required
  Chiptunes.status(s,chipCycle)
  playerId=s.id
  $('title').textContent=s.offline?'Kodi offline · File manager available':s.title||'Kodi ready'
@@ -659,16 +823,16 @@ async function pollKodi(){
  if(s.id!=null){$('elapsed').textContent=clock(s.time);$('total').textContent=clock(s.totaltime);$('seek').value=s.percentage}
  let b=$('buttons');b.replaceChildren()
  if(s.id!=null){
-   playerButton(b,'⏮︎','Previous track',()=>control('previous'))
-   playerIconButton(b,s.speed?'pause':'play',s.speed?'Pause':'Resume',()=>control('PlayPause'))
-   playerIconButton(b,'stop','Stop',()=>control('Stop'))
-   playerButton(b,'⏭︎','Next track',()=>control('next'))
+   iconButton(b,'previous','Previous track',()=>control('previous'))
+   iconButton(b,s.speed?'pause':'play',s.speed?'Pause':'Resume',()=>control('PlayPause'))
+   iconButton(b,'stop','Stop',()=>control('Stop'))
+   iconButton(b,'next','Next track',()=>control('next'))
  }
  if(!s.offline){
-   const shuffle=playerIconButton(b,'shuffle','Shuffle',()=>toggleShuffle(!s.audio_shuffle))
+   const shuffle=iconButton(b,'shuffle','Shuffle',()=>toggleShuffle(!s.audio_shuffle))
    shuffle.classList.toggle('active',Boolean(s.audio_shuffle))
    shuffle.setAttribute('aria-pressed',Boolean(s.audio_shuffle))
-   playerIconButton(b,s.muted?'muted':'volume',s.muted?'Unmute':'Mute',()=>control('mute'))
+   iconButton(b,s.muted?'muted':'volume',s.muted?'Unmute':'Mute',()=>control('mute'))
    let v=add(b,'input','');v.type='range';v.value=s.volume;v.setAttribute('aria-label','Volume');v.onchange=()=>control('volume',{value:v.value})
  }
  return true

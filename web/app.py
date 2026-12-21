@@ -1,5 +1,5 @@
 """HTTP application for the Media Desk browser, file manager and Kodi player."""
-import json,os,sys,secrets,shutil,tempfile,threading,time,ipaddress
+import errno,json,os,sys,secrets,shutil,stat,tempfile,threading,time,ipaddress
 from contextlib import nullcontext,suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,12 +68,8 @@ def index():
     if public_url:
         response.headers['Link']=f'<{public_url}>; rel="canonical"'
     return response
-@app.post('/login')
-def login():
-    """Verify the configured password and issue a browser session on success.
-
-    The rolling per-address counter limits failed or malformed sign-in attempts.
-    """
+def verify_request_password():
+    """Verify the app password with a shared per-address retry limit."""
     if env_password_hash is None:abort(404)
     with lock:
         ip=request.remote_addr
@@ -84,18 +80,44 @@ def login():
         if request.content_length is None or request.content_length>2048:abort(400)
         data=request.get_json(silent=True)
         if not isinstance(data,dict) or not isinstance(data.get('password'),str):abort(400)
-        if not check_password_hash(env_password_hash,data['password']):abort(401)
+        if not check_password_hash(env_password_hash,data['password']):return False
         attempts[ip]=[]
-        session.clear()
-        session.permanent=True
-        session['ok']=True
-        return {}
+        return True
+
+@app.post('/login')
+def login():
+    """Issue a browser session after verifying the configured password."""
+    if not verify_request_password():abort(401)
+    session.clear()
+    session.permanent=True
+    session['ok']=True
+    return {}
+
 @app.post('/logout')
 def logout():
     """Clear the browser session when password sign-in is enabled."""
     if env_password_hash is None:abort(404)
     session.clear()
     return {}
+
+@app.post('/power/<action>')
+def power(action):
+    """Dispatch one approved Kodi power command after fresh password verification."""
+    method={
+        'exit':'Application.Quit',
+        'shutdown':'System.Shutdown',
+        'restart':'System.Reboot',
+    }.get(action)
+    if method is None:abort(404)
+    if not verify_request_password():
+        return jsonify(error='Incorrect password.'),403
+    try:
+        rpc(method)
+    except Exception:
+        app.logger.warning('Kodi did not confirm power action %s', action, exc_info=True)
+        return jsonify(error='Kodi did not confirm the power action. Check that Kodi is running.'),503
+    return {}
+
 def name(s):
     """Validate one path component before using it for a file-manager operation."""
     if not s or s.startswith('.') or any(c in s for c in '/\\\r\n\0') or len(s.encode())>255:abort(400)
@@ -154,6 +176,81 @@ def save_upload(key,root,rel,filename,updates_catalog):
             with suppress(FileNotFoundError):os.unlink(tmp,dir_fd=directory)
     finally:os.close(directory)
 
+def copy_regular_file(source,destination):
+    """Copy a regular file without following a symbolic link."""
+    if not stat.S_ISREG(os.stat(source,follow_symlinks=False).st_mode):
+        abort(400)
+    shutil.copy2(source,destination,follow_symlinks=False)
+
+def transfer_file(source,destination,cut):
+    """Stage copies before publishing them and keep the source on a failed move."""
+    if cut:
+        try:
+            source.rename(destination)
+            return
+        except OSError as error:
+            if error.errno!=errno.EXDEV:raise
+
+    with tempfile.TemporaryDirectory(dir=destination.parent,prefix='.paste-') as staging:
+        draft=Path(staging)/source.name
+        if source.is_dir():
+            shutil.copytree(source,draft,symlinks=True,copy_function=copy_regular_file)
+        else:
+            copy_regular_file(source,draft)
+        if destination.exists() or destination.is_symlink():abort(409)
+        if not cut:
+            draft.rename(destination)
+            return
+
+        # On a cross-volume move, hide the original atomically before publishing the copy.
+        backup_dir=Path(tempfile.mkdtemp(dir=source.parent,prefix='.paste-'))
+        backup=backup_dir/source.name
+        try:
+            source.rename(backup)
+            try:
+                draft.rename(destination)
+            except OSError:
+                backup.rename(source)
+                raise
+        finally:
+            # Leave the backup available if restoring the original also failed.
+            with suppress(OSError):backup_dir.rmdir()
+        try:
+            shutil.rmtree(backup_dir)
+        except OSError:
+            app.logger.warning('Could not clean up transferred source at %s',backup_dir,exc_info=True)
+
+def paste_file(key,rel):
+    """Resolve clipboard paths through the same roots and locks as other file changes."""
+    source_key=request.args['sourceRoot']
+    source_rel=request.args['sourcePath']
+    if not source_rel:abort(400)
+    cut=request.args.get('cut')=='1'
+    changed={key,source_key} if cut else {key}
+    libraries=changed & {'Music','Audiobooks','Movies'}
+    with upload_lock, lock, (catalog.lock if libraries else nullcontext()):
+        source=path(source_key,source_rel)
+        target=path(key,rel)
+        if not source.exists():
+            return jsonify(error='The clipboard item is no longer available.'),404
+        if not (source.is_dir() or source.is_file()):abort(400)
+        if not target.is_dir():abort(409)
+        if target.is_relative_to(source):
+            return jsonify(error='Choose a destination outside the copied or cut folder.'),400
+        destination=target/source.name
+        if destination.exists() or destination.is_symlink():
+            return jsonify(error='An item with that name already exists in this folder.'),409
+        for library in libraries:
+            catalog.invalidate(library)
+        try:
+            transfer_file(source,destination,cut)
+        except OSError as error:
+            if error.errno in (errno.ENOSPC,errno.EDQUOT):abort(413)
+            app.logger.warning('File transfer failed',exc_info=True)
+            return jsonify(error='Could not complete the file transfer.'),500
+    if 'BatoceraMusic' in changed:refresh_chips()
+    return {}
+
 @app.post('/files')
 def files():
     """Dispatch directory browsing, uploads, renames and reversible deletion.
@@ -164,6 +261,7 @@ def files():
     root=path(key)
     op=request.args['op']
     rel=request.args.get('path','')
+    if op=='paste':return paste_file(key,rel)
     updates_catalog=key in ('Music','Audiobooks','Movies') and op in ('upload','mkdir','rename','delete','restore')
     if op=='upload':
         # Serialize disk-space checks and uploads without blocking other app operations.
