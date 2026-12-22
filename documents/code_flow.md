@@ -32,7 +32,7 @@ flowchart LR
 
 The Flask request guard checks the client address against `MEDIA_DESK_ALLOWED_NETWORKS` and requires `X-Desk: 1` for POST requests. When `MEDIA_DESK_PASSWORD` is set, protected routes require a signed-in browser session. `POST /login` verifies the password and opens the session, and `POST /logout` clears it.
 
-On page load, [web/index.html](../web/index.html) calls `GET /status` to decide whether to show the sign-in form or load the active tab. Once the interface opens, it polls `/status` for playback and Kodi availability. The file manager remains available when Kodi is offline. With password sign-in enabled, the power dialog asks for the password again and sends the selected action through `POST /power/<action>` to Kodi.
+On page load, [web/index.html](../web/index.html) calls `GET /status` to decide whether to show the sign-in form or load the active tab. Once the interface opens, it polls `/status` for playback and Kodi availability. The file manager remains available when Kodi is offline. With password sign-in enabled, the power dialog asks for the password again and calls `POST /power/<action>`. Launching Kodi uses Batocera's local launcher with EmulationStation's display environment. Exit, shutdown and restart use Kodi's JSON-RPC API.
 
 ## Browser navigation and catalogs
 

@@ -16,11 +16,13 @@ with patch.object(app,'project_title','Batocera <Audio> & Video'):
     assert page.status_code==200
     assert b'<title>Batocera &lt;Audio&gt; &amp; Video</title>' in page.data
     assert b'alt="">Batocera &lt;Audio&gt; &amp; Video</strong>' in page.data
+    assert b'data-action="kodi">Launch Kodi Media Library</button>' in page.data
 for filename in ('static/chips.css', 'static/chips.js', 'static/Batocera_Wallpaper.jpg', 'static/favicon.ico'):
     with c.get('/' + filename) as response:
         assert response.status_code == 200
         assert response.data == (Path(app.app.root_path) / filename).read_bytes()
 headers={'X-Desk':'1'}
+assert c.post('/power/kodi',headers=headers,json={'password':'test'}).status_code==401
 with tempfile.TemporaryDirectory() as tmp:
  os.chdir(tmp)
  app.catalog.DB=Path(tmp)/'db'/'media-library.db'
@@ -49,6 +51,34 @@ with tempfile.TemporaryDirectory() as tmp:
     assert c.post('/power/exit',headers=headers,json={'password':'test'}).status_code==429
     assert c.post('/login',headers=headers,json={'password':'test'}).status_code==429
     power_rpc.assert_not_called()
+ with (patch.object(app,'attempts',{}), patch.object(app,'kodi_launcher',None),
+       patch.object(app,'rpc') as power_rpc, patch.object(app.subprocess,'run') as find_process,
+       patch.object(app.subprocess,'check_output',return_value=b'123\n'),
+       patch.dict(os.environb,{b'HOME':b'/'}),
+       patch.object(Path,'read_bytes',return_value=b'HOME=/userdata/system\0WAYLAND_DISPLAY=wayland-0\0XDG_RUNTIME_DIR=/var/run\0'),
+       patch.object(app.subprocess,'Popen') as spawn, patch.object(app.threading,'Thread')):
+    def launch(password='test',request_headers=headers):
+       return c.post('/power/kodi',headers=request_headers,json={'password':password})
+    assert launch(request_headers={}).status_code==403
+    assert launch('wrong').status_code==403
+    find_process.assert_not_called()
+    find_process.return_value.returncode=0
+    assert launch().json=={'message':'Kodi is already running.'}
+    find_process.side_effect=[Mock(returncode=1),Mock(returncode=0)]
+    assert launch().status_code==409
+    spawn.assert_not_called()
+    find_process.side_effect=None
+    find_process.return_value.returncode=1
+    spawn.return_value.poll.return_value=None
+    response=launch()
+    assert response.status_code==202 and response.json=={'message':'Kodi is starting on Batocera.'}
+    assert spawn.call_args.args==(['/usr/bin/batocera-es-swissknife','--kodi'],)
+    assert spawn.call_args.kwargs['env'][b'HOME']==b'/userdata/system'
+    assert spawn.call_args.kwargs['env'][b'WAYLAND_DISPLAY']==b'wayland-0'
+    assert spawn.call_args.kwargs['start_new_session'] is True
+    assert launch().status_code==202
+    assert spawn.call_count==1
+    power_rpc.assert_not_called()
  assert c.post('/logout',headers=headers,json={}).status_code==200
  assert c.get('/status').status_code==401
  assert c.post('/power/exit',headers=headers,json={'password':'test'}).status_code==401
@@ -56,6 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
  c=app.app.test_client()
  assert c.post('/login',headers=headers,json={'password':'test'}).status_code==404
  assert c.post('/power/shutdown',headers=headers,json={'password':'test'}).status_code==404
+ assert c.post('/power/kodi',headers=headers,json={'password':'test'}).status_code==404
  assert c.get('/status').json['login_required'] is False
  assert c.get('/status',environ_overrides={'REMOTE_ADDR':'203.0.113.10'}).status_code==403
  assert c.post('/control',json={}).status_code==403

@@ -204,7 +204,8 @@ input[type=range]{padding:0;flex:1;width:90px}
 <dialog id="powerDialog" aria-labelledby="powerHeading">
 <h2 id="powerHeading">Power options</h2>
 <div id="powerOptions">
-<button type="button" data-action="exit">Exit to Batocera</button>
+<button type="button" data-action="exit">Launch Batocera</button>
+<button type="button" data-action="kodi">Launch Kodi Media Library</button>
 <button type="button" data-action="shutdown">Power off System</button>
 <button type="button" data-action="restart">Restart System</button>
 <button type="button" id="powerClose">Cancel</button>
@@ -355,9 +356,10 @@ powerForm.onsubmit=async e=>{
  $('powerConfirm').disabled=$('powerBack').disabled=powerPassword.disabled=true
  $('powerMessage').textContent='Sending request…'
  try{
-   if(await api('power/'+powerChoice.dataset.action,{password})){
+   const response=await api('power/'+powerChoice.dataset.action,{password})
+   if(response){
      powerDialog.close()
-     notice('Power request sent to Kodi.')
+     notice(response.message||'Power request sent to Kodi.')
    }
  }catch(error){
    $('powerMessage').textContent=error instanceof TypeError?'Could not confirm the power action.':error.message

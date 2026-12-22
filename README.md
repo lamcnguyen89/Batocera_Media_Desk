@@ -50,7 +50,7 @@ Use this section if you want to clone Media Desk directly onto Batocera and pull
    ./scripts/install_media_desk.sh
    ```
 
-   The installer places the launcher at `/userdata/system/services/MediaDesk` and copies [`.env.example`](.env.example) to `.env` if needed. Reinstalling preserves an existing `.env`. The terminal shows the browser URL if it is already configured.
+   The installer places the launcher at `/userdata/system/services/MediaDesk`, copies [`.env.example`](.env.example) to `.env` if needed, and sets up a [virtual display for Kodi](#playback-without-a-monitor) on Batocera installations that use Labwc. Reinstalling preserves an existing `.env` and any Labwc fallback setting. The terminal shows the browser URL if it is already configured.
 
 3. Edit `.env` in the project directory. Set the browser URL, your sign-in password, and the folders that contain your media. If your network uses a different subnet, update `MEDIA_DESK_ALLOWED_NETWORKS` as well. See [Configuration](#configuration) for the settings and defaults.
 
@@ -82,7 +82,7 @@ Use one `KEY=value` setting per line in `.env`. Quote values containing spaces o
 
 Keep your actual password in `.env`. HTTP carries sign-in and session traffic without encryption, so use Media Desk on a trusted network.
 
-When sign-in is enabled, the power button next to **Sign out** offers **Exit to Batocera**, **Power off System**, and **Restart System**. Each action requires your sign-in password again and uses the running Kodi instance to carry out the request.
+When sign-in is enabled, the power button next to **Sign out** offers **Launch Batocera**, **Launch Kodi Media Library**, **Power off System**, and **Restart System**. Each action asks for your sign-in password again. **Launch Kodi Media Library** starts Kodi on the Batocera display from EmulationStation. Exit any running game first. The other actions are sent to the running Kodi instance.
 
 When upgrading from HTTPS, change `MEDIA_DESK_PUBLIC_URL` to start with `http://`, remove `MEDIA_DESK_TLS_CERT` and `MEDIA_DESK_TLS_KEY` from `.env`, and restart Media Desk.
 
@@ -107,6 +107,16 @@ For playback through Kodi, enable Kodi's web server and configure Kodi's media s
 | --- | --- | --- |
 | `KODI_RPC_URL` | `http://127.0.0.1:8080/jsonrpc` | Kodi's JSON-RPC endpoint. Update the port if Kodi's web server uses a different one. |
 | `KODI_PROFILE_DIR` | `/userdata/system/.kodi/userdata` | The Kodi profile folder containing `guisettings.xml`. |
+
+#### Playback without a monitor
+
+Kodi's Wayland interface needs a display output before it can start its web server. On Batocera 43 builds using Labwc, `install_media_desk.sh` adds the following setting in `/userdata/system/.config/labwc/environment.d/50-media-desk.env` and reloads Labwc if it is running.
+
+```ini
+LABWC_FALLBACK_OUTPUT=NOOP-MediaDesk
+```
+
+Labwc creates the virtual output when no physical display is active. If EmulationStation stalled during a boot without a screen, reboot once after installing so it can start with the virtual display. Then choose **Launch Kodi Media Library** in Media Desk and use a non-HDMI audio output, such as a DAC or USB speakers. See the [Labwc fallback output example](https://github.com/labwc/labwc/blob/master/docs/environment).
 
 ## Library behavior
 

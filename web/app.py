@@ -1,5 +1,6 @@
 """HTTP application for the Media Desk browser, file manager and Kodi player."""
 import errno,json,os,sys,secrets,shutil,stat,tempfile,threading,time,ipaddress
+import subprocess
 from contextlib import nullcontext,suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +30,8 @@ allowed_networks=tuple(ipaddress.ip_network(network.strip()) for network in
 lock=threading.RLock()
 upload_lock=threading.Lock()
 playback_lock=threading.Lock()
+kodi_launch_lock=threading.Lock()
+kodi_launcher=None
 audio_queue=None
 shuffle_file=CONFIG_DIR/'audio-shuffle.json'
 try:
@@ -100,17 +103,55 @@ def logout():
     session.clear()
     return {}
 
+def wait_for_kodi_launcher(launcher):
+    """Reap Batocera's launcher after it hands the display back to EmulationStation."""
+    code=launcher.wait()
+    if code:
+        app.logger.warning('Batocera Kodi launcher exited with code %s',code)
+
+def launch_kodi():
+    """Ask Batocera to switch from EmulationStation to Kodi on the local display."""
+    global kodi_launcher
+    command='/usr/bin/batocera-es-swissknife'
+    with kodi_launch_lock:
+        try:
+            if subprocess.run(['/bin/pidof','-s','kodi.bin'],stdout=subprocess.DEVNULL,timeout=2).returncode==0:
+                return jsonify(message='Kodi is already running.')
+            if kodi_launcher is not None and kodi_launcher.poll() is None:
+                return jsonify(message='Kodi is starting on Batocera.'),202
+            if subprocess.run([command,'--emupid'],stdout=subprocess.DEVNULL,timeout=2).returncode==0:
+                return jsonify(error='Exit the running game before launching Kodi.'),409
+            es_pid=subprocess.check_output(['/bin/pidof','-s','emulationstation'],timeout=2).strip().decode('ascii')
+            es_env=dict(entry.split(b'=',1) for entry in Path(f'/proc/{es_pid}/environ').read_bytes().split(b'\0') if b'=' in entry)
+            # The service can start with HOME=/ instead of Batocera's Kodi home.
+            env=os.environb.copy()
+            env[b'HOME']=es_env.get(b'HOME') or b'/userdata/system'
+            # A background service does not inherit EmulationStation's display session.
+            for key in (b'DISPLAY',b'WAYLAND_DISPLAY',b'XDG_RUNTIME_DIR',b'XAUTHORITY'):
+                if key in es_env:
+                    env[key]=es_env[key]
+                else:
+                    env.pop(key,None)
+            kodi_launcher=subprocess.Popen([command,'--kodi'],cwd='/userdata',env=env,
+                                           stdin=subprocess.DEVNULL,start_new_session=True)
+            threading.Thread(target=wait_for_kodi_launcher,args=(kodi_launcher,),daemon=True).start()
+        except (OSError,subprocess.SubprocessError):
+            app.logger.warning('Could not start the Batocera Kodi launcher',exc_info=True)
+            return jsonify(error='Could not launch Kodi. Check that EmulationStation is running on Batocera.'),503
+    return jsonify(message='Kodi is starting on Batocera.'),202
+
 @app.post('/power/<action>')
 def power(action):
-    """Dispatch one approved Kodi power command after fresh password verification."""
+    """Dispatch one approved power action after fresh password verification."""
     method={
         'exit':'Application.Quit',
         'shutdown':'System.Shutdown',
         'restart':'System.Reboot',
     }.get(action)
-    if method is None:abort(404)
+    if method is None and action!='kodi':abort(404)
     if not verify_request_password():
         return jsonify(error='Incorrect password.'),403
+    if action=='kodi':return launch_kodi()
     try:
         rpc(method)
     except Exception:
